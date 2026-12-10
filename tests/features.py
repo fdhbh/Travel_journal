@@ -27,10 +27,11 @@ with sync_playwright() as p:
     wide = lambda m: eq(g.evaluate('document.documentElement.scrollWidth'), 340, m)
     g.goto(U, wait_until='domcontentloaded'); g.wait_for_timeout(300)
     # 1、2、3 建立旅程
-    g.fill('#nn', '京都行'); g.select_option('#nw', 'jp'); g.fill('#nc', '京都、大阪'); g.fill('#ns', '2027-03-10'); g.fill('#ne', '2027-03-13'); g.fill('#np', '3'); g.fill('#nm', '小明、小華')
-    g.click('#fn [data-a=theme][data-n=night]'); eq(g.evaluate('document.documentElement.dataset.theme'), 'night', '建立時選外觀')
+    g.fill('#nn', '京都行'); g.select_option('#nw', 'jp'); g.fill('#nc', '京都、大阪'); g.fill('#ns', '2027-03-10'); g.fill('#ne', '4'); g.fill('#np', '3'); g.fill('#nm', '小明、小華')
+    h0 = g.inner_html('.hero svg')
+    g.click('#fn [data-a=theme][data-n=night]'); ok(g.inner_html('.hero svg') != h0, '選外觀時首頁插畫跟著換'); eq(g.evaluate('document.documentElement.dataset.theme'), 'night', '建立時選外觀')
     g.click('#fn .btn.p'); g.wait_for_timeout(200); t = trip()[0]
-    eq(len(t['days']), 4, '出發到回程 4 天'); eq(t['mem'], ['小明', '小華', '成員3'], '成員人數和名字'); eq([c['n'] for c in t['city']], ['京都', '大阪'], '多個城市')
+    eq(len(t['days']), 4, '設定 4 天就有 4 天'); eq(t['mem'], ['小明', '小華', '成員3'], '成員人數和名字'); eq([c['n'] for c in t['city']], ['京都', '大阪'], '多個城市')
     ok(any(x['g'] == '證件' for x in t['pack']) and any(x['n'] == '薄外套' for x in t['pack']), '依季節建議行李（三月春天）'); ok(any('Visit Japan Web' in x['n'] for x in t['todo']), '依目的地建議出發前待辦')
     g.reload(wait_until='domcontentloaded'); eq(g.evaluate('document.documentElement.dataset.theme'), 'night', '外觀只存在這支手機並保留')
     g.click('[data-a=shelf]') if g.locator('[data-a=shelf]').count() else None
