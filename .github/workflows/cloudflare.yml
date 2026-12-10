@@ -18,7 +18,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       NAME: ${{ github.ref == 'refs/heads/main' && 'tabi' || 'tabi-test' }}
     steps:
-      - uses: actions/checkout@v4
+      # 這個 repo 用 SHA-256 物件格式，actions/checkout 抓不到，改用 git clone
+      - name: 取得程式碼
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
