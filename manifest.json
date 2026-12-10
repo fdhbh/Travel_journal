@@ -1,0 +1,1 @@
+{"name":"旅行手帳","short_name":"旅行手帳","id":"./","start_url":"./","scope":"./","display":"standalone","lang":"zh-Hant","background_color":"#EAF6FE","theme_color":"#93D2F6","icons":[{"src":"icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]}
