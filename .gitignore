@@ -1,0 +1,7 @@
+# 旅程資料只留在自己的裝置，絕不 commit
+*.json
+!manifest.json
+*.pdf
+*.PDF
+__pycache__/
+.DS_Store
