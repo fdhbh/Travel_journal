@@ -1,5 +1,5 @@
 // 離線：同網域檔案先走網路（3 秒），失敗用快取；字型用快取。天氣、匯率不快取。
-const C='tabi-v1',SHELL=['./','style.css','app.js','manifest.json','icons/icon-192.png','icons/icon-180.png','vendor/pdf.js','vendor/pdf.worker.js'];
+const C='tabi-v2',SHELL=['./','style.css','app.js','manifest.json','icons/icon-192.png','icons/icon-180.png','vendor/pdf.js','vendor/pdf.worker.js'];
 const FONT=/^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 // 只刪自己（tabi- 開頭）的舊快取：同網域還有別的 App
