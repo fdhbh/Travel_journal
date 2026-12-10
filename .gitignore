@@ -5,3 +5,6 @@
 *.PDF
 __pycache__/
 .DS_Store
+worker/public/
+worker/node_modules/
+worker/.wrangler/

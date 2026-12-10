@@ -1,0 +1,46 @@
+# 部署旅行手帳雲端（Cloudflare Worker + D1）
+# main → 正式版 Worker「tabi」；claude/** 分支 → 測試版 Worker「tabi-test」（各用自己的資料庫）
+# 需要 repo secrets：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID
+name: Cloudflare
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['worker/**', '.github/workflows/cloudflare.yml', '*.js', '*.css', 'index.html', 'manifest.json', 'icons/**', 'vendor/**']
+  workflow_dispatch:
+concurrency: cloudflare-${{ github.ref }}
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NAME: ${{ github.ref == 'refs/heads/main' && 'tabi' || 'tabi-test' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 安裝 wrangler
+        working-directory: worker
+        run: npm install --no-save --no-audit --no-fund wrangler@4
+      - name: 準備資料庫
+        working-directory: worker
+        run: |
+          set -euo pipefail
+          id=$(npx wrangler d1 list --json | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .uuid')
+          if [ -z "$id" ]; then
+            npx wrangler d1 create "$NAME" >/dev/null
+            id=$(npx wrangler d1 list --json | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .uuid')
+          fi
+          sed -i "s/^name = .*/name = \"$NAME\"/; s/^database_name = .*/database_name = \"$NAME\"/; s/^database_id = .*/database_id = \"$id\"/" wrangler.toml
+          npx wrangler d1 execute "$NAME" --remote --file schema.sql
+      - name: 放進前端（測試站可以直接開來用）
+        run: |
+          mkdir -p worker/public
+          cp index.html app.js style.css sw.js manifest.json icons.js art.js worker/public/
+          cp -r icons vendor worker/public/
+      - name: 部署
+        working-directory: worker
+        run: npx wrangler deploy

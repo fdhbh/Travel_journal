@@ -116,7 +116,7 @@ ICON.fav=['<path d="M14 24S4 17 4 10a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 7-10 14-10 
 
 /* ───────── 5. 畫面 ───────── */
 let V='shelf',EDIT=false,D=0,T=600,isLive=false,sel=null,ss=null,logTab='exp',cat='餐飲',amt='',tax=false,play=0,WX={};
-const open=t=>{S=t;const l=live();D=l?l.day:0;T=l?l.t:day(D)[0]?.A??540;isLive=!!l;sel=ss=null;amt='';tax=false;V='home';WX={};draw();scrollTo(0,0);online()};
+const open=t=>{S=t;const l=live();D=l?l.day:0;T=l?l.t:day(D)[0]?.A??540;isLive=!!l;sel=ss=null;amt='';tax=false;V='home';WX={};draw();scrollTo(0,0);online();cauto()};
 const dayName=i=>S.days[i].title||`第 ${i+1} 天`;
 const dayChips=()=>`<div class="days" role="group" aria-label="選擇日期">${S.days.map((d,i)=>`<button data-a="day" data-i="${i}" aria-pressed="${i===D}" style="--c:${COL[i%5]}">第 ${i+1} 天<small>${dt(i)} ${wd(i)}</small></button>`).join('')}${EDIT?'<button data-a="addday" style="flex-basis:72px;border-style:dashed">加一天</button>':''}</div>`;
 const conflicts=L=>L.filter(r=>r.bad).map(r=>`<div class="warn" role="alert"><b>時間衝突：會晚 ${r.bad} 分到「${esc(r.s.n)}」</b><p>「${esc(r.prev.s.n)}」${fm(r.prev.A+r.prev.s.stay)} 結束，${r.prev.s.go?'交通 '+r.prev.s.go+' 分，':''}${fm(r.early)} 才到；固定時間是 ${fm(r.s.t)}。可以縮短停留、恢復原訂或改搭其他班次。</p></div>`).join('');
@@ -339,6 +339,37 @@ async function dl(){const name=safe(S.name),text=fileOf(S),done=()=>{delete DB.d
  if(window.claude?.use){const d=await Promise.race([claude.use('downloads'),new Promise(r=>setTimeout(r,8000,null))]);if(d)try{await d.save({filename:name,data:text});return done()}catch{return toast('沒有下載，可以改用複製內容')}return toast('這裡無法下載，請改用複製內容')}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);done()}
 
+/* ───────── 8b. 雲端分享（Cloudflare）───────── */
+// 旅程放在 Cloudflare D1，用「連結 + 密碼」分享。看的密碼只能讀，改的密碼可以上傳。
+// 連結、密碼和雲端版本只存在這台裝置（tabi-cloud），不會進匯出的旅程檔。PDF 和圖片不上雲端。
+const API=/\.workers\.dev$|^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'':(window.TABI_API||null),CK='tabi-cloud';
+const cl=()=>ls.get(CK,{}),cme=id=>cl()[id],cset=(id,o)=>{const m=cl();o?m[id]=o:delete m[id];ls.set(CK,m)};
+const clink=c=>location.origin+location.pathname+'#c='+c.id;
+async function capi(path,o={}){if(API==null)throw new Error('雲端還沒設定好');let r;
+ try{r=await fetch(API+'/api/trips'+path,{method:o.m||'GET',headers:{'Content-Type':'application/json',...(o.pw!=null?{'X-Pass':o.pw}:{})},body:o.b&&JSON.stringify(o.b)})}catch{throw new Error('連不上雲端，請確認有網路')}
+ const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'雲端出了點問題');e.st=r.status;e.j=j;throw e}return j}
+const busy=(b,on)=>{if(b){b.disabled=on;b.setAttribute('aria-busy',on)}};
+function cloudBox(){const c=cme(S.id);
+ if(API==null)return'<p class="mut">雲端還在準備中，先用下面的檔案備份。</p>';
+ if(!c)return`<form class="form" id="fcl"><p class="mut" style="margin:0">上傳後會拿到一個連結。給旅伴連結和密碼，他們就能打開同一份行程。PDF 和照片不會上傳。</p><div class="g2"><label>看的密碼（只能看）<input id="cv" required minlength="4" maxlength="64" autocomplete="off"></label><label>改的密碼（可以改）<input id="ce" required minlength="4" maxlength="64" autocomplete="off"></label></div><p class="err" id="cerr" hidden></p><button class="btn y">上傳到雲端</button></form>`;
+ return`<div class="card"><p style="margin:0 0 6px">${c.ed?'這趟已在雲端，你可以修改。':'這趟是別人分享的，你只能看。'}</p><input readonly value="${esc(clink(c))}" aria-label="分享連結" onclick="this.select()"><div class="chips"><button data-a="clcopy">複製連結</button>${c.ed?'<button data-a="clpush">上傳我的修改</button>':''}<button data-a="clpull">取回雲端最新版</button><button data-a="clforget">這台不再同步</button></div><p class="mut" style="margin:6px 0 0">密碼請另外告訴旅伴，不要和連結放在同一則訊息。</p></div>`}
+async function cpush(b){const c=cme(S.id);busy(b,true);
+ try{const j=await capi('/'+c.id,{m:'PUT',pw:c.pw,b:{trip:S,ver:c.ver}});cset(S.id,{...c,ver:j.ver});delete DB.dirty[S.id];local();head();if(dlg.open)dlg.close();toast('已上傳到雲端')}
+ catch(e){if(e.st===409)toast('雲端已經有旅伴更新過，請先「取回雲端最新版」，再改一次');else toast(e.message)}finally{busy(b,false)}}
+function ctake(t,c,ver,msg){const u=snap();t=norm(t);const i=DB.trips.findIndex(x=>x.id===t.id);i<0?DB.trips.push(t):DB.trips[i]=t;cset(t.id,{...c,ver});delete DB.dirty[t.id];if(dlg.open)dlg.close();EDIT=false;remember(u);open(t);local();toast(msg)}
+async function cpull(b){const c=cme(S.id);busy(b,true);
+ try{const j=await capi('/'+c.id,{pw:c.pw});ctake(j.trip,{...c,ed:j.edit},j.ver,j.ver===c.ver?'已經是最新版':'已取回雲端最新版')}catch(e){toast(e.message)}finally{busy(b,false)}}
+function cjoin(id){dlg.innerHTML=`<h2>打開分享的旅程</h2><form class="form" id="fcj" data-n="${esc(id)}"><label>密碼<input id="cj" type="password" required maxlength="64" autocomplete="off"></label><p class="err" id="cerr" hidden></p><div class="row"><button class="btn p">打開</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;dlg.showModal()}
+const cerr=m=>{const e=$('#cerr');if(e){e.textContent=m;e.hidden=false}else toast(m)};
+async function csubmit(f){const b=f.querySelector('button:not([type=button])');busy(b,true);
+ try{if(f.id==='fcl'){const view=$('#cv').value,edit=$('#ce').value;if(view===edit)return cerr('看的密碼和改的密碼要不一樣');
+   const j=await capi('',{m:'POST',b:{trip:S,view,edit}});cset(S.id,{id:j.id,pw:edit,ed:true,ver:j.ver});delete DB.dirty[S.id];local();head();ACT.export();toast('已上傳，複製連結給旅伴吧')}
+  else{const id=f.dataset.n,pw=$('#cj').value,j=await capi('/'+id,{pw});history.replaceState(null,'',location.pathname);ctake(j.trip,{id,pw,ed:j.edit},j.ver,j.edit?'已打開，你可以修改':'已打開，你只能看')}}
+ catch(e){cerr(e.message)}finally{busy(b,false)}}
+// 打開有同步的旅程時，若雲端有新版且這台沒有未上傳的修改，就自動換成新版
+async function cauto(){const c=S&&cme(S.id),id=S?.id;if(!c||DB.dirty[id]||!navigator.onLine)return;
+ try{const j=await capi('/'+c.id,{pw:c.pw});if(S?.id===id&&j.ver!==c.ver&&!DB.dirty[id])ctake(j.trip,{...c,ed:j.edit},j.ver,'已取回旅伴的最新修改')}catch{}}
+
 /* ───────── 9. 操作 ───────── */
 const dlg=$('#dlg'),LS=()=>S.days[D].s;
 function docDlg(id,sid=''){const d=S.docs.find(x=>x.id===id)||{n:'',k:'air',url:'',sid},have=id&&HAVE.has(fkey(d));
@@ -376,7 +407,7 @@ const ACT={
  nav(b){stop();V=b.dataset.n;ss=null;draw();scrollTo(0,0)},toggle(){stop();EDIT=!EDIT;ss=null;draw()},shelf(){stop();S=null;EDIT=false;draw();scrollTo(0,0)},
  open(b){EDIT=false;open(DB.trips.find(t=>t.id===b.dataset.n))},deltrip(b){const id=b.dataset.n,n=DB.trips.find(t=>t.id===id).name,u=snap();DB.trips=DB.trips.filter(t=>t.id!==id);delete DB.dirty[id];remember(u);local();draw();toast(`已刪除「${n}」`,u)},
  trip(){tripDlg()},first(){EDIT=true;V='plan';draw();edit()},
- export(){dlg.innerHTML=`<h2>匯出旅程</h2><p style="margin:8px 0 16px">「${esc(S.name)}」的行程、地圖、清單、記帳和日記會存成一個檔案，放進 Google 雲端硬碟就能在別台裝置讀取。${S.docs.length?"文件只會帶走雲端硬碟連結，存在手機的 PDF 不會一起匯出。":""}</p><div class="form">${shareable()?'<button class="btn y" data-a="share">存到雲端硬碟或分享</button>':""}<button class="btn p" data-a="dl">下載旅程檔</button><button class="btn" data-a="copy">複製內容</button><button class="btn" data-a="close">取消</button></div>`;dlg.showModal()},dl,share,
+ export(){dlg.innerHTML=`<h2>分享與備份</h2><h3 style="margin:12px 0 8px">雲端分享</h3>${cloudBox()}<h3 style="margin:18px 0 8px">存成檔案</h3><p class="mut" style="margin:0 0 10px">「${esc(S.name)}」的行程、清單、記帳和日記會存成一個 .json 檔，可以留一份備份。${S.docs.length?"存在手機的 PDF 不會一起帶走。":""}</p><div class="form">${shareable()?'<button class="btn" data-a="share">分享檔案</button>':""}<button class="btn" data-a="dl">下載旅程檔</button><button class="btn" data-a="copy">複製內容</button><button class="btn" data-a="close">關閉</button></div>`;dlg.showModal()},dl,share,clcopy(){navigator.clipboard?.writeText(clink(cme(S.id))).then(()=>toast('已複製連結'),()=>toast('無法複製，請長按連結自己複製'))},clpush:b=>cpush(b),clpull:b=>cpull(b),clforget(){cset(S.id,null);ACT.export();toast('這台裝置不再同步這趟，雲端的資料還在')},
  copy(){navigator.clipboard?.writeText(fileOf(S)).then(()=>{delete DB.dirty[S.id];local();head();dlg.close();toast('已複製，可貼到備忘錄或文字檔')},()=>toast('無法複製，請改用下載'))},
  paste(){dlg.innerHTML=`<h2>貼上旅程內容</h2><form class="form" id="fp"><textarea id="px" rows="6" required aria-label="旅程內容"></textarea><div class="row"><button class="btn p">讀取</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;dlg.showModal()},
  day(b){stop();D=+b.dataset.i;sel=ss=null;const l=live();isLive=l?.day===D;T=isLive?l.t:day(D)[0]?.A??540;draw()},
@@ -410,6 +441,7 @@ document.addEventListener('change',async e=>{const t=e.target;if(t.id==='up'&&t.
  if(t.dataset.ck){const u=t.dataset;S[u.ck][u.i].ok=t.checked;save();if(V==='home'){draw();document.querySelector(`[data-ck="${u.ck}"][data-i="${u.i}"]`)?.focus({preventScroll:true})}}if(t.id==='tax'){tax=t.checked;fx('j')}if(t.id==='auto'){S.auto=t.checked;save();online()}});
 const shrink=f=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{const k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL('image/jpeg',.7))};i.onerror=no;i.src=URL.createObjectURL(f)});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=q=>$(q).value.trim();
+ if(f.id==='fcl'||f.id==='fcj')return csubmit(f);
  if(f.id==='fn'){const st=v('#ns'),n=Math.floor(+v('#ne')),kit=$('#nk').checked;if(!(n>=1))return toast('天數至少 1 天');if(n>60)return toast('一趟最多 60 天');
   const nm=v('#nm').split(/[,，、]+/).map(x=>x.trim()).filter(Boolean),cnt=Math.max(int(v('#np'),1,12),Math.min(nm.length,12)),mem=Array.from({length:cnt},(_,i)=>nm[i]||(i?`成員${i+1}`:'我'));
   const t=norm({name:v('#nn'),start:st,dest:v('#nw'),mem,city:v('#nc').split(/[,，、]+/).map(x=>x.trim()).filter(Boolean).slice(0,3).map(n=>({n,la:null,lo:null})),days:Array.from({length:n},newDay),phr:v('#nw')==='jp'?JP.map(([a,b])=>({a,b})):[]});
@@ -428,6 +460,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   change('已儲存',()=>{let s;if(k!=='')s=LS().splice(+k,1)[0];const back=D;D=to;if(!s){const[x,y]=spot();s={id:uid(),d:0,x,y}}else if(to!==back)[s.x,s.y]=spot();Object.assign(s,o);if(s.lock)s.d=0;LS().push(s);LS().sort((a,b)=>a.t-b.t);const fv=S.fav.find(x=>x.id===f.dataset.f);if(fv)fv.di=to})}});
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o)DB={trips:arr(o.trips).flatMap(t=>{try{return[norm(t)]}catch{return[]}}),dirty:o.dirty||{}};loaded=true}catch{}
 setTheme(theme());draw();
+{const m=location.hash.match(/^#c=([a-z0-9]{10})$/);if(m){const t=DB.trips.find(t=>cme(t.id)?.id===m[1]);if(t){history.replaceState(null,'',location.pathname);open(t)}else cjoin(m[1])}}
 loadFiles();navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&!window.claude&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
 setInterval(()=>{if(!S)return;if(V==='home')$('#cd').innerHTML=countdown();const l=live();if(isLive&&l&&V==='map'&&!EDIT){T=l.t;if(l.day!==D){D=l.day;draw()}else upd()}},20000);
