@@ -30,3 +30,10 @@
 1. `python tests/smoke.py` 全過
 2. PR 只新增 `journal/` 和 `.gitignore`，舊檔 diff 為零
 3. 回覆使用者：PR 連結、合併後網址、iPhone 加入主畫面的步驟
+
+## 方案 B（已完成）：Google 登入與雲端硬碟同步
+- `cloud.js`：Google Identity Services 權杖登入，只用 `drive.file`。旅程存在使用者雲端硬碟「旅行手帳」資料夾，檔案帶 `appProperties.tabi=1`。
+- 旅程與檔案的對應存在 localStorage `tabi-blank-v1` 的 `cloud`（旅程id → 檔案id、modifiedTime）。
+- 儲存前比對 modifiedTime，不同就讓使用者選；不自動覆蓋。
+- iPhone 主畫面 App（`navigator.standalone`）改用整頁跳轉登入，需要在 OAuth 用戶端的「已授權的重新導向 URI」加入 `https://fdhbh.github.io/Travel_journal/`。
+- `tests/cloud.py`：用假的 Google 服務測試，不連網路。

@@ -23,9 +23,9 @@ function norm(o){if(!o||typeof o!=='object'||!Array.isArray(o.days))throw Error(
 
 /* ───────── 2. 儲存：旅程在 localStorage，PDF 在 IndexedDB ───────── */
 const KEY='tabi-blank-v1';
-let DB={trips:[],dirty:{}},S=null,loaded=false;
+let DB={trips:[],dirty:{},cloud:{}},S=null,loaded=false,VER=0;
 const local=()=>{try{localStorage.setItem(KEY,JSON.stringify(DB))}catch{toast('這台裝置的空間不足，請先匯出旅程')}};
-const save=()=>{if(S)DB.dirty[S.id]=1;local();head()};
+const save=()=>{if(S)DB.dirty[S.id]=1;VER++;local();head();autoSync()};
 // 文件檔案：鍵是「旅程id/文件id」。只留在這台裝置，不會進匯出的旅程檔
 const HAVE=new Set(),fkey=d=>S.id+'/'+d.id;
 const idb=new Promise((ok,no)=>{try{const q=indexedDB.open('tabi-files',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}});idb.catch(()=>{});
@@ -105,11 +105,11 @@ const ic=k=>`<svg class="ic" viewBox="0 0 28 28" aria-hidden="true"><g transform
 const ME=`<g class="b"><path d="M0 0C-8-14-24-22-24-42a24 24 0 0 1 48 0C24-22 8-14 0 0Z" fill="#fff" stroke="#17365A" stroke-width="3"/><circle cy="-42" r="18" fill="#93D2F6"/><path d="M-15-32q15-8 30 0-5 8-15 8t-15-8Z" fill="#6FD6B2"/><circle cy="-41" r="11" fill="#FFE3CF" stroke="#17365A" stroke-width="2"/><path d="M-12-43q0-14 12-14t12 14Z" fill="#FF7364" stroke="#17365A" stroke-width="2"/><circle cy="-58" r="4" fill="#fff" stroke="#17365A" stroke-width="2"/><path d="M-4-39h.1M4-39h.1M-3-35q3 2 6 0" stroke="#17365A" stroke-width="2.4" stroke-linecap="round" fill="none"/></g>`;
 
 
-ICON.doc=['<path d="M6 3h11l6 6v16H6Z" fill="#fff"/><path d="M6 15h17v6H6Z" fill="#FF7364"/>','M6 3h11l6 6v16H6ZM17 3v6h6M10 11h5M10 18h9'];ICON.pen=['','M6 22l2-6L19 5l4 4-11 11ZM16 8l4 4'];
+ICON.doc=['<path d="M6 3h11l6 6v16H6Z" fill="#fff"/><path d="M6 15h17v6H6Z" fill="#FF7364"/>','M6 3h11l6 6v16H6ZM17 3v6h6M10 11h5M10 18h9'];ICON.pen=['','M6 22l2-6L19 5l4 4-11 11ZM16 8l4 4'];ICON.cloud=['<path d="M7 21a5 5 0 0 1 0-10 7 7 0 0 1 13 1 4.5 4.5 0 0 1 1 9Z" fill="#fff"/>','M7 21a5 5 0 0 1 0-10 7 7 0 0 1 13 1 4.5 4.5 0 0 1 1 9Z'];
 
 /* ───────── 5. 畫面 ───────── */
 let V='shelf',EDIT=false,D=0,T=600,isLive=false,sel=null,ss=null,logTab='exp',cat='餐飲',amt='',tax=false,play=0,WX={};
-const open=t=>{S=t;const l=live();D=l?l.day:0;T=l?l.t:day(D)[0]?.A??540;isLive=!!l;sel=ss=null;amt='';tax=false;V='home';WX={};draw();scrollTo(0,0);online()};
+const open=t=>{S=t;const l=live();D=l?l.day:0;T=l?l.t:day(D)[0]?.A??540;isLive=!!l;sel=ss=null;amt='';tax=false;V='home';WX={};draw();scrollTo(0,0);online();check(t)};
 const dayName=i=>S.days[i].title||`第 ${i+1} 天`;
 const dayChips=()=>`<div class="days" role="group" aria-label="選擇日期">${S.days.map((d,i)=>`<button data-a="day" data-i="${i}" aria-pressed="${i===D}" style="--c:${COL[i%5]}">第 ${i+1} 天<small>${dt(i)} ${wd(i)}</small></button>`).join('')}${EDIT?'<button data-a="addday" style="flex-basis:72px;border-style:dashed">加一天</button>':''}</div>`;
 const conflicts=L=>L.filter(r=>r.bad).map(r=>`<div class="warn" role="alert"><b>時間衝突：會晚 ${r.bad} 分到「${esc(r.s.n)}」</b><p>「${esc(r.prev.s.n)}」${fm(r.prev.A+r.prev.s.stay)} 結束，${r.prev.s.go?'交通 '+r.prev.s.go+' 分，':''}${fm(r.early)} 才到；固定時間是 ${fm(r.s.t)}。可以縮短停留、恢復原訂或改搭其他班次。</p></div>`).join('');
@@ -133,7 +133,8 @@ const docBtn=(d,c,h)=>!HAVE.has(fkey(d))&&d.url?`<a class="${c}" target="_blank"
 const docRow=d=>{const at=stopOf(d.sid),have=HAVE.has(fkey(d));return`<div class="li"><span class="sw" style="background:${DOCK[d.k][1]}"></span><div>${docBtn(d,'dn',esc(d.n))}<span class="mut">${DOCK[d.k][0]}${at?`，${dt(at[0])} ${esc(at[1].n)}`:''}<br>${have?'已存在手機，離線可看':d.url?'開啟 Google 雲端硬碟，需要網路':'這台裝置還沒有檔案'}</span></div><button class="x" data-a="doced" data-n="${esc(d.id)}" aria-label="修改 ${esc(d.n)}">${ic('pen')}</button>${EDIT?`<button class="x" data-a="docdel" data-n="${esc(d.id)}" aria-label="刪除 ${esc(d.n)}">✕</button>`:''}</div>`};
 const PAGES={
 shelf(){return`<section class="hero"><div class="tx"><h1>下一趟去哪裡？</h1></div>${hero()}</section>
- ${DB.trips.length?`<section class="sec"><h2>我的旅程</h2>${DB.trips.map(t=>`<div class="li"><button class="trip" data-a="open" data-n="${t.id}"><b>${esc(t.name)}</b><span class="mut num">${esc(t.start.replaceAll('-','/'))}，${t.days.length} 天</span></button><button class="x" data-a="deltrip" data-n="${t.id}" aria-label="刪除 ${esc(t.name)}">✕</button></div>`).join('')}</section>`:''}
+ ${DB.trips.length?`<section class="sec"><h2>我的旅程</h2>${DB.trips.map(t=>`<div class="li"><button class="trip" data-a="open" data-n="${t.id}"><b>${esc(t.name)}</b><span class="mut num">${esc(t.start.replaceAll('-','/'))}，${t.days.length} 天${link(t)?'，雲端同步':''}</span></button><button class="x" data-a="deltrip" data-n="${t.id}" aria-label="刪除 ${esc(t.name)}">✕</button></div>`).join('')}</section>`:''}
+ ${cloudSec()}
  <section class="sec"><h2>建立新旅程</h2><form class="form" id="fn"><label>旅程名稱<input id="nn" required maxlength="60" placeholder="例如：2027 春天京都"></label><div class="g2"><label>出發日<input id="ns" type="date" required value="${iso(new Date())}"></label><label>天數<input id="nd" type="number" min="1" max="60" required value="5"></label></div><label>目的地<select id="nw">${opts(DEST,'jp')}</select></label><button class="btn p">建立空白旅程</button></form></section>
  <section class="sec"><h2>上傳旅程檔</h2><p class="mut" style="margin:4px 0 10px">從「檔案」裡的 Google 雲端硬碟選旅程檔（.json），就會加進我的旅程。</p><label class="btn y" style="width:100%">選擇檔案<input type="file" id="up" accept=".json,application/json,text/plain" class="vh"></label><button class="lnk" data-a="paste">沒有檔案？改用貼上內容</button></section>`},
 home(){const l=live(),di=l?l.day:S.days.findIndex(d=>d.s.length),L=di>=0?day(di):[],k=l?Math.max(0,L.findIndex(r=>r.A>l.t)):0,r=L[k],done=S.todo.filter(x=>x.ok).length,cur=C()[2],local=C()[0];return`
@@ -179,15 +180,15 @@ more(){const tk=S.days.flatMap((d,i)=>d.s.filter(s=>s.lock).map(s=>[i,s])),c=C()
  <details><summary>${ic('tick')}固定班次與訂位</summary><div><p class="mut">行程裡上鎖的項目會自動列在這裡</p>${tk.map(([i,s])=>`<div class="tk"><span class="num">${dt(i)} ${fm(s.t)}</span><br>${esc(s.n)}<br><span class="mut">${esc(s.note)}</span></div>`).join('')}</div></details>
  <details><summary>${ic('bag')}行李清單</summary><div>${checks('pack')}${S.pack.length?'':'<button class="lnk" data-a="preset" data-n="pack">放入常用行李</button>'}${adder('pack','新增物品')}</div></details>
  <details><summary>${ic('talk')}常用會話</summary><div>${S.phr.map((p,i)=>`<div class="li"><div><span class="mut">${esc(p.a)}</span><br><span style="font-size:20px">${esc(p.b)}</span></div>${x('phr',i)}</div>`).join('')||'<p class="mut">按右上角的編輯，就能加入會話。</p>'}${EDIT?`<form class="form" data-pair="phr"><input aria-label="中文" placeholder="中文"><input aria-label="當地語言" placeholder="當地語言"><button class="btn y">加入會話</button></form>`:''}</div></details>
- <details><summary>${ic('user')}旅程檔案</summary><div><div class="chips"><button data-a="export">匯出旅程</button><button data-a="trip">旅程設定</button><button data-a="shelf">我的旅程</button></div></div></details></section>`}};
+ <details><summary>${ic('user')}旅程檔案</summary><div>${CL?`<p class="mut" id="cs" style="margin:0 0 10px">${cloudLine()}</p>`:''}${link(S)&&link(S).own?'<p class="mut" style="margin:0 0 10px">要和旅伴共用：按「在雲端硬碟分享」，在雲端硬碟按「共用」加入旅伴的 Gmail、設成編輯者。旅伴登入後按「開啟共用旅程」選這個檔。</p>':''}<div class="chips">${cloudBtns()}<button data-a="export">匯出旅程</button><button data-a="trip">旅程設定</button><button data-a="shelf">我的旅程</button></div></div></details></section>`}};
 const checks=k=>S[k].map((x,i)=>`<div class="ckr"><label class="ck"><input type="checkbox" data-ck="${k}" data-i="${i}" ${x.ok?'checked':''}><span>${esc(x.n)}</span></label>${EDIT?`<button class="x" data-a="dell" data-n="${k}" data-k="${i}" aria-label="刪除 ${esc(x.n)}">✕</button>`:''}</div>`).join('');
 const adder=(k,p)=>`<form class="row" data-add="${k}" style="margin-top:12px"><input aria-label="${p}" placeholder="${p}"><button class="btn y" style="white-space:nowrap">加入</button></form>`;
 const PRE={todo:['護照效期確認','機票','飯店','旅平險','網卡／eSIM','換外幣','信用卡海外刷卡設定'],pack:['護照','錢包與信用卡','換洗衣物','充電器與轉接頭','行動電源','常備藥','折疊傘']};
 const NAV=[['home','首頁'],['plan','行程'],['map','地圖'],['log','記錄'],['more','更多']];
-function head(){const d=S&&DB.dirty[S.id];$('#hd').innerHTML=S?`<button class="bk" data-a="shelf" aria-label="回到我的旅程">${LOGO}</button><b>${esc(S.name)}</b><button class="hb" data-a="export">${d?'<i class="dirty" title="有尚未匯出的修改"></i>':''}匯出</button><button class="hb ${EDIT?'on':''}" data-a="toggle" aria-pressed="${EDIT}">${EDIT?'完成':'編輯'}</button>`:`${LOGO}<b>旅行手帳</b>`}
+function head(){const d=S&&DB.dirty[S.id];$('#hd').innerHTML=S?`<button class="bk" data-a="shelf" aria-label="回到我的旅程">${LOGO}</button><b>${esc(S.name)}</b>${link(S)?cloudHd():`<button class="hb" data-a="export">${d?'<i class="dirty" title="有尚未匯出的修改"></i>':''}匯出</button>`}<button class="hb ${EDIT?'on':''}" data-a="toggle" aria-pressed="${EDIT}">${EDIT?'完成':'編輯'}</button>`:`${LOGO}<b>旅行手帳</b>`}
 function draw(){if(!S)V='shelf';else if(V==='shelf')V='home';if(S)D=Math.min(D,S.days.length-1);
  const op=[...document.querySelectorAll('details')].map(d=>d.open);head();$('#v').innerHTML=PAGES[V]();if(V==='more'&&op.length===document.querySelectorAll('details').length)document.querySelectorAll('details').forEach((d,i)=>d.open=op[i]);
- $('#nav').hidden=!S;$('#nav').innerHTML=NAV.map(([k,n])=>`<button data-a="nav" data-n="${k}" ${k===V?'aria-current="page"':''}>${ic(k)}${n}</button>`).join('');if(V==='map')upd();if(V==='home')fx('j')}
+ $('#nav').hidden=!S;$('#nav').innerHTML=NAV.map(([k,n])=>`<button data-a="nav" data-n="${k}" ${k===V?'aria-current="page"':''}>${ic(k)}${n}</button>`).join('');if(V==='map')upd();if(V==='home')fx('j');if(V==='shelf'){CL?.prep();loadList()}}
 
 /* ───────── 6. 地圖：頭像、實線、滑桿、拖曳擺放 ───────── */
 function upd(){const L=day(D),sl=$('#sl');if(!sl)return;T=Math.max(+sl.min,Math.min(+sl.max,T));const p=at(L,T);
@@ -233,6 +234,43 @@ async function dl(){const name=safe(S.name),text=fileOf(S),done=()=>{delete DB.d
  if(window.claude?.use){const d=await Promise.race([claude.use('downloads'),new Promise(r=>setTimeout(r,8000,null))]);if(d)try{await d.save({filename:name,data:text});return done()}catch{return toast('沒有下載，可以改用複製內容')}return toast('這裡無法下載，請改用複製內容')}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);done()}
 
+/* ───────── 8b. Google 雲端硬碟（cloud.js）：自動存檔、衝突檢查、旅伴共用 ───────── */
+const CL=window.TabiCloud,link=t=>t?DB.cloud[t.id]:null;
+let syncT,busy=false,LIST=null,CLASH=null,warned=false;
+const info=m=>({f:String(m.id),m:String(m.modifiedTime),own:m.ownedByMe!==false,ro:m.capabilities?.canEdit===false});
+const when=s=>{const d=new Date(s);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+function autoSync(){clearTimeout(syncT);const L=link(S);if(CL&&L&&!L.ro&&CL.ok())syncT=setTimeout(()=>push(S),2500)}
+function cloudUI(){head();const e=$('#cs');if(e)e.innerHTML=cloudLine()}
+function oops(e,loud){if(e?.auth){cloudUI();if(loud||!warned)toast('Google 登入已過期，請重新登入再存');warned=true}
+ else if(e?.net){if(loud)toast('沒有網路，修改先存在這台裝置，連上網路再存')}else if(e?.bad)toast('這不是旅程檔')
+ else if(e?.status===403)toast('你只有檢視權限，修改只會留在這台裝置');else if(e?.status===404)toast('雲端找不到這個檔案了，下次儲存會建立新檔');else toast('雲端硬碟暫時無法使用，稍後再試')}
+function login(after){CL.signIn().then(()=>{warned=false;LIST=null;toast('已登入 Google');draw();after?.()},e=>toast(e.popup?'登入視窗被擋住了，請再按一次':e.net?'沒有網路，連上後再登入':'沒有完成登入'))}
+// 存到雲端：先比對 modifiedTime，雲端被別人改過就讓使用者選，不直接覆蓋
+async function push(t,loud){if(!CL||!t)return;clearTimeout(syncT);
+ if(!CL.ok())return loud?login(()=>push(t,true)):cloudUI();
+ if(busy){syncT=setTimeout(()=>push(t,loud),1500);return}busy=true;cloudUI();const v0=VER;
+ try{const L=link(t);let m;
+  if(L){if(L.ro)throw{status:403};const r=await CL.meta(L.f);if(r.modifiedTime!==L.m){busy=false;return clash(t,r)}m=await CL.update(L.f,fileOf(t))}
+  else m=await CL.create(safe(t.name),fileOf(t));
+  DB.cloud[t.id]=info(m);if(VER===v0)delete DB.dirty[t.id];else setTimeout(autoSync);LIST=null;warned=false;local();if(loud)toast(L?'已存到雲端硬碟':'已存到雲端硬碟的「旅行手帳」資料夾')}
+ catch(e){if(e.status===404){delete DB.cloud[t.id];local()}oops(e,loud)}finally{busy=false;cloudUI()}}
+function clash(t,r){if(dlg.open){syncT=setTimeout(()=>push(t),5000);return}CLASH={t,r};
+ dlg.innerHTML=`<h2>雲端有比較新的版本</h2><p style="margin:8px 0 16px">「${esc(t.name)}」在 ${when(r.modifiedTime)} 被${esc(r.lastModifyingUser?.displayName||'別台裝置')}改過，和這台裝置的修改不一樣。要用哪一份？</p><div class="form"><button class="btn p" data-a="cpull">用雲端版本（放棄這台的修改）</button><button class="btn" data-a="cforce">用這台的版本覆蓋雲端</button><button class="btn" data-a="ccopy">兩份都留，這台的另存新旅程</button><button class="btn" data-a="close">先不要決定</button></div>`;dlg.showModal()}
+async function pull(f){const{meta:m,text}=await CL.read(f);let t;try{const o=JSON.parse(text);t=norm(o.trip||o)}catch{throw{bad:1}}
+ const i=DB.trips.findIndex(x=>x.id===t.id);i<0?DB.trips.push(t):DB.trips[i]=t;DB.cloud[t.id]=info(m);delete DB.dirty[t.id];local();return t}
+// 打開旅程或回到 App 時，看看旅伴有沒有改過
+async function check(t){const L=link(t);if(!CL||!L||!CL.ok()||busy||!navigator.onLine)return;
+ try{const r=await CL.meta(L.f);if(r.modifiedTime===L.m||S?.id!==t.id)return;if(DB.dirty[t.id])return clash(t,r);const n=await pull(L.f);if(S?.id===n.id){S=n;draw()}toast('已載入雲端上的最新版本')}
+ catch(e){if(e.status===404){delete DB.cloud[t.id];local();cloudUI()}else if(!e.auth&&!e.net)oops(e)}}
+const cloudHd=()=>{const L=link(S),[k,n]=busy?['','儲存中']:L.ro?['','唯讀']:!CL.ok()?['warn','登入']:DB.dirty[S.id]?['warn','未存']:['','已存'];return`<button class="hb ${k}" data-a="gsave" aria-label="雲端硬碟：${n}">${ic('cloud')}${n}</button>`};
+const cloudLine=()=>{const L=link(S);if(!L)return CL.ok()?'這趟旅程還沒存到雲端硬碟。':'登入 Google 後可以存到雲端硬碟，修改會自動存回去。';
+ return busy?'正在存到雲端硬碟…':L.ro?'這份是別人分享給你的，你只有檢視權限。':!CL.ok()?'Google 登入已過期，按「立即存到雲端」重新登入。':DB.dirty[S.id]?'有修改還沒存到雲端。':`已存到雲端硬碟（${when(L.m)}）。`};
+const cloudBtns=()=>{if(!CL)return'';const L=link(S);return`<button data-a="gsave">${L?'立即存到雲端':'存到雲端硬碟'}</button>${L?`<a class="btn" style="box-shadow:none;border-radius:99px" target="_blank" rel="noopener" href="${esc(CL.view(L.f))}">在雲端硬碟分享</a>`:''}`};
+const cloudSec=()=>!CL?'':`<section class="sec"><h2>Google 雲端硬碟</h2>${CL.ok()?`<div id="cl">${LIST?cloudList():'<p class="mut">讀取雲端上的旅程…</p>'}</div><div class="chips" style="margin-top:10px"><button data-a="gpick">開啟共用旅程</button><button data-a="grefresh">重新整理</button><button data-a="glogout">登出</button></div>`
+ :`<p class="mut" style="margin:4px 0 10px">登入後，旅程會存到你雲端硬碟的「旅行手帳」資料夾，修改會自動存回去，換手機、和旅伴共用都方便。App 只看得到它自己存的檔，和你選擇開啟的檔。</p><button class="btn y" style="width:100%" data-a="glogin">用 Google 登入</button>${CL.iosApp()?'<p class="mut" style="margin-top:8px">從主畫面開啟時，會先跳到 Google 登入頁再回來。如果沒有回到旅行手帳，請改用 Safari 打開網址登入。</p>':''}`}</section>`;
+const cloudList=()=>LIST.length?LIST.map(m=>{const t=DB.trips.find(x=>link(x)?.f===m.id);return`<div class="li"><button class="trip" data-a="gopen" data-n="${esc(m.id)}"><b>${esc(String(m.name).replace(/\.json$/i,''))}</b><span class="mut">${m.ownedByMe===false?esc(m.owners?.[0]?.displayName||'旅伴')+' 分享，':''}${when(m.modifiedTime)} 更新${t?'，這台也有':''}</span></button></div>`}).join(''):'<p class="mut">雲端還沒有旅程。打開一趟旅程，到「更多」的「旅程檔案」按「存到雲端硬碟」。</p>';
+async function loadList(){if(!CL?.ok()||LIST)return;try{LIST=await CL.list()}catch(e){if(e.auth)return draw();oops(e);if($('#cl'))$('#cl').innerHTML='<p class="mut">讀不到雲端上的旅程，按「重新整理」再試一次。</p>';return}if(V==='shelf'&&$('#cl'))$('#cl').innerHTML=cloudList()}
+
 /* ───────── 9. 操作 ───────── */
 const dlg=$('#dlg'),LS=()=>S.days[D].s;
 function docDlg(id,sid=''){const d=S.docs.find(x=>x.id===id)||{n:'',k:'air',url:'',sid},have=id&&HAVE.has(fkey(d));
@@ -265,10 +303,17 @@ function edit(k){const L=day(D),e=L.at(-1),s=k==null?{n:'',t:e?Math.min(1435,Mat
  dlg.innerHTML=`<h2>${k==null?'新增一站':'編輯這一站'}</h2><form class="form" id="fs" data-k="${k??''}"><label>名稱<input id="sn" required maxlength="40" value="${esc(s.n)}" placeholder="景點、餐廳或車站"></label><div class="g2"><label>抵達時間<input id="st" type="time" required value="${fm(s.t)}"></label><label>停留（分）<input id="sy" type="number" inputmode="numeric" min="0" max="1440" value="${s.stay}"></label><label>怎麼到下一站<input id="sm" maxlength="20" value="${esc(s.mode)}" list="ml"></label><label>交通（分）<input id="sg" type="number" inputmode="numeric" min="0" max="1440" value="${s.go}"></label></div><datalist id="ml"><option>步行<option>電車<option>地下鐵<option>公車<option>計程車<option>開車</datalist><label>備註<input id="so" value="${esc(s.note)}" placeholder="訂位編號、想吃的、集合地點"></label><label>Google 地圖搜尋字（選填）<input id="sq" maxlength="80" value="${esc(s.q)}" placeholder="沒填就用名稱"></label><label>日期<select id="sd">${S.days.map((d,i)=>`<option value="${i}" ${i===D?'selected':''}>${dt(i)} ${esc(dayName(i))}</option>`).join('')}</select></label><label class="ck nl"><input type="checkbox" id="sl2" ${s.lock?'checked':''}><span>固定時間（車票、訂位），不順延</span></label><div class="row wrap"><button class="btn p">儲存</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;dlg.showModal()}
 function tripDlg(){const c=S.city;dlg.innerHTML=`<h2>旅程設定</h2><form class="form" id="ft"><label>旅程名稱<input id="tn" required maxlength="60" value="${esc(S.name)}"></label><div class="g2"><label>出發日<input id="ts" type="date" required value="${S.start}"></label><label>預算（${C()[2]}）<input id="tb" inputmode="numeric" value="${S.budget||''}"></label></div><label>目的地<select id="tw">${opts(DEST,S.dest)}</select></label><fieldset><legend>看哪些城市的天氣（最多 3 個）</legend>${[0,1,2].map(i=>`<input id="tc${i}" aria-label="城市 ${i+1}" maxlength="30" value="${esc(c[i]?.n)}" placeholder="城市 ${i+1}">`).join('')}</fieldset><div class="row wrap"><button class="btn p">儲存</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;dlg.showModal()}
 const ACT={
- docadd(b){docDlg(null,b.dataset.n)},doced(b){docDlg(b.dataset.n)},doc(b){view(b.dataset.n)},docdel(b){change('文件已移除，雲端硬碟裡的檔案還在',()=>S.docs=S.docs.filter(d=>d.id!==b.dataset.n))},
+ docadd(b){docDlg(null,b.dataset.n)},
+ glogin(){login()},glogout(){CL.signOut();LIST=null;draw();toast('已登出，旅程仍留在這台裝置')},grefresh(){LIST=null;draw()},
+ gsave(){const L=link(S);if(L?.ro)return toast('這份是別人分享給你的，你只有檢視權限');push(S,true)},
+ async gpick(){if(!CL.ok())return login();try{const f=await CL.pick();if(!f)return;const t=await pull(f);LIST=null;EDIT=false;open(t);toast(`已開啟「${t.name}」`)}catch(e){oops(e,true)}},
+ async gopen(b){const f=b.dataset.n,t0=DB.trips.find(t=>link(t)?.f===f);EDIT=false;if(t0&&DB.dirty[t0.id])return open(t0);try{open(await pull(f))}catch(e){oops(e,true)}},
+ cpull(){const t=CLASH.t;dlg.close();pull(link(t).f).then(n=>{if(S?.id===n.id){S=n;draw()}toast('已改用雲端版本')},e=>oops(e,true))},
+ cforce(){const{t,r}=CLASH;dlg.close();DB.cloud[t.id].m=r.modifiedTime;push(t,true)},
+ ccopy(){const t=CLASH.t;dlg.close();const c=norm({...JSON.parse(fileOf(t)).trip,id:uid(),name:t.name.slice(0,50)+'（這台的版本）'});DB.trips.push(c);local();push(c,true);pull(link(t).f).then(n=>{if(S?.id===n.id){S=n;draw()}toast(`這台的修改另存成「${c.name}」`)},e=>oops(e,true))},doced(b){docDlg(b.dataset.n)},doc(b){view(b.dataset.n)},docdel(b){change('文件已移除，雲端硬碟裡的檔案還在',()=>S.docs=S.docs.filter(d=>d.id!==b.dataset.n))},
  zoom(b){zoom=Math.max(1,Math.min(3,zoom+ +b.dataset.n));if(pdf instanceof Image)pdf.style.width=zoom*100+'%';else if(pdf)pages(++vt)},
  nav(b){stop();V=b.dataset.n;ss=null;draw();scrollTo(0,0)},toggle(){stop();EDIT=!EDIT;ss=null;draw()},shelf(){stop();S=null;EDIT=false;draw();scrollTo(0,0)},
- open(b){EDIT=false;open(DB.trips.find(t=>t.id===b.dataset.n))},deltrip(b){const id=b.dataset.n,n=DB.trips.find(t=>t.id===id).name,u=snap();DB.trips=DB.trips.filter(t=>t.id!==id);delete DB.dirty[id];local();draw();toast(`已刪除「${n}」`,u)},
+ open(b){EDIT=false;open(DB.trips.find(t=>t.id===b.dataset.n))},deltrip(b){const id=b.dataset.n,n=DB.trips.find(t=>t.id===id).name,u=snap();DB.trips=DB.trips.filter(t=>t.id!==id);delete DB.dirty[id];delete DB.cloud[id];local();draw();toast(`已刪除「${n}」`,u)},
  trip(){tripDlg()},first(){EDIT=true;V='plan';draw();edit()},
  export(){dlg.innerHTML=`<h2>匯出旅程</h2><p style="margin:8px 0 16px">「${esc(S.name)}」的行程、地圖、清單、記帳和日記會存成一個檔案，放進 Google 雲端硬碟就能在別台裝置讀取。${S.docs.length?"文件只會帶走雲端硬碟連結，存在手機的 PDF 不會一起匯出。":""}</p><div class="form">${shareable()?'<button class="btn y" data-a="share">存到雲端硬碟或分享</button>':""}<button class="btn p" data-a="dl">下載旅程檔</button><button class="btn" data-a="copy">複製內容</button><button class="btn" data-a="close">取消</button></div>`;dlg.showModal()},dl,share,
  copy(){navigator.clipboard?.writeText(fileOf(S)).then(()=>{delete DB.dirty[S.id];local();head();dlg.close();toast('已複製，可貼到備忘錄或文字檔')},()=>toast('無法複製，請改用下載'))},
@@ -304,8 +349,11 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  if(f.id==='ft'){const old=S.city,o={name:v('#tn'),start:v('#ts'),dest:v('#tw'),budget:int(val('#tb')),city:[0,1,2].map(i=>v('#tc'+i)).filter(Boolean).map(n=>old.find(c=>c.n===n)||{n,la:null,lo:null})};dlg.close();change('旅程設定已儲存',()=>{if(o.dest!==S.dest){S.rate=null;S.rateAt='';S.auto=true;amt=''}Object.assign(S,o)});online()}
  if(f.id==='fs'){const k=f.dataset.k,to=+v('#sd'),o={n:v('#sn'),t:hm(v('#st')),stay:int(v('#sy'),0,1440),go:int(v('#sg'),0,1440),mode:v('#sm'),note:v('#so'),q:v('#sq'),lock:$('#sl2').checked};dlg.close();
   change('已儲存',()=>{let s;if(k!=='')s=LS().splice(+k,1)[0];const back=D;D=to;if(!s){const[x,y]=spot();s={id:uid(),d:0,x,y}}else if(to!==back)[s.x,s.y]=spot();Object.assign(s,o);if(s.lock)s.d=0;LS().push(s);LS().sort((a,b)=>a.t-b.t)})}});
-try{const o=JSON.parse(localStorage.getItem(KEY));if(o)DB={trips:arr(o.trips).flatMap(t=>{try{return[norm(t)]}catch{return[]}}),dirty:o.dirty||{}};loaded=true}catch{}
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o)DB={trips:arr(o.trips).flatMap(t=>{try{return[norm(t)]}catch{return[]}}),dirty:o.dirty||{},cloud:o.cloud&&typeof o.cloud==='object'?o.cloud:{}};loaded=true}catch{}
 draw();
+if(CL?.back())toast('已登入 Google');
+if(CL?.ok())for(const t of DB.trips)if(DB.dirty[t.id]&&link(t))push(t);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)check(S)});addEventListener('online',autoSync);
 loadFiles();navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&!window.claude&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
 setInterval(()=>{if(!S)return;if(V==='home')$('#cd').innerHTML=countdown();const l=live();if(isLive&&l&&V==='map'&&!EDIT){T=l.t;if(l.day!==D){D=l.day;draw()}else upd()}},20000);
