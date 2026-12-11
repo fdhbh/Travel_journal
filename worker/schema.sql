@@ -1,0 +1,16 @@
+-- 旅行手帳雲端：一列一趟旅程。密碼只存雜湊。
+CREATE TABLE IF NOT EXISTS trips (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  ver INTEGER NOT NULL DEFAULT 1,
+  salt TEXT NOT NULL,
+  view_hash TEXT NOT NULL,
+  edit_hash TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fails (
+  k TEXT PRIMARY KEY,
+  n INTEGER NOT NULL,
+  until INTEGER NOT NULL
+);

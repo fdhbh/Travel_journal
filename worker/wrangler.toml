@@ -1,0 +1,14 @@
+# 部署時 GitHub Actions 會依分支填入 name 和 database_id（見 .github/workflows/cloudflare.yml）
+name = "tabi"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tabi"
+database_id = "00000000-0000-0000-0000-000000000000"

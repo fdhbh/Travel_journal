@@ -1,0 +1,63 @@
+# 部署旅行手帳雲端（Cloudflare Worker + D1）
+# main 有更新 → 自動部署正式版 Worker「tabi」
+# 測試站「tabi-test」平常關閉。要測新功能時，到 Actions 手動執行這個流程：
+#   分支選要測的分支，動作選 deploy-test 就會開啟；測完選 close-test 關閉（刪掉測試 Worker，測試資料庫保留）
+# 需要 repo secrets：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID
+name: Cloudflare
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/cloudflare.yml', '*.js', '*.css', 'index.html', 'manifest.json', 'icons/**', 'vendor/**']
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 要做什麼
+        type: choice
+        options: [deploy-test, close-test, deploy-main]
+        default: deploy-test
+concurrency: cloudflare-${{ github.ref }}
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NAME: ${{ (github.event_name == 'push' || inputs.action == 'deploy-main') && 'tabi' || 'tabi-test' }}
+    steps:
+      # 這個 repo 用 SHA-256 物件格式，actions/checkout 抓不到，改用 git clone
+      - name: 取得程式碼
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 安裝 wrangler
+        working-directory: worker
+        run: npm install --no-save --no-audit --no-fund wrangler@4
+      - name: 關閉測試站
+        if: inputs.action == 'close-test'
+        working-directory: worker
+        run: npx wrangler delete --name tabi-test --force
+      - name: 準備資料庫
+        if: inputs.action != 'close-test'
+        working-directory: worker
+        run: |
+          set -euo pipefail
+          id=$(npx wrangler d1 list --json | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .uuid')
+          if [ -z "$id" ]; then
+            npx wrangler d1 create "$NAME" >/dev/null
+            id=$(npx wrangler d1 list --json | jq -r --arg n "$NAME" '.[] | select(.name==$n) | .uuid')
+          fi
+          sed -i "s/^name = .*/name = \"$NAME\"/; s/^database_name = .*/database_name = \"$NAME\"/; s/^database_id = .*/database_id = \"$id\"/" wrangler.toml
+          npx wrangler d1 execute "$NAME" --remote --file schema.sql
+      - name: 放進前端（測試站可以直接開來用）
+        if: inputs.action != 'close-test'
+        run: |
+          mkdir -p worker/public
+          cp index.html app.js style.css sw.js manifest.json icons.js art.js worker/public/
+          cp -r icons vendor worker/public/
+      - name: 部署
+        if: inputs.action != 'close-test'
+        working-directory: worker
+        run: npx wrangler deploy
