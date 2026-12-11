@@ -190,7 +190,7 @@ const NAV=[['home','首頁'],['plan','行程'],['map','地圖'],['fav','想去']
 function head(){const d=S&&DB.dirty[S.id];$('#hd').innerHTML=S?`<button class="bk" data-a="shelf" aria-label="回到我的旅程">${LOGO}</button><b>${esc(S.name)}</b><button class="hb" data-a="export">${d?'<i class="dirty" title="有尚未匯出的修改"></i>':''}匯出</button>${UND.length?'<button class="hb ub" data-a="undo" aria-label="還原上一步" title="還原上一步">↶</button>':''}<button class="hb ${EDIT?'on':''}" data-a="toggle" aria-pressed="${EDIT}">${EDIT?'完成':'編輯'}</button>`:`${LOGO}<b>旅行手帳</b>`}
 function draw(){if(!S)V='shelf';else if(V==='shelf')V='home';if(S)D=Math.min(D,S.days.length-1);
  const op=[...document.querySelectorAll('details')].map(d=>d.open);head();$('#v').innerHTML=PAGES[V]();if(V==='more'&&op.length===document.querySelectorAll('details').length)document.querySelectorAll('details').forEach((d,i)=>d.open=op[i]);
- $('#nav').hidden=!S;$('#nav').innerHTML=NAV.map(([k,n])=>`<button data-a="nav" data-n="${k}" ${k===V?'aria-current="page"':''}>${ic(k)}${n}</button>`).join('');if(V==='map')MV==='real'?rmap():upd();if(V==='home')fx('j')}
+ $('#nav').hidden=!S;$('#nav').innerHTML=NAV.map(([k,n])=>`<button data-a="nav" data-n="${k}" ${k===V?'aria-current="page"':''}>${ic(k)}${n}</button>`).join('');if(V==='map'&&MV!=='real')upd();if(V==='home')fx('j')}
 
 /* ───────── 5b. 成員、住宿、收藏、分帳、行李建議、外觀 ───────── */
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
@@ -329,44 +329,21 @@ async function online(){const s=S;if(!s)return;
  for(const c of s.city)if(c.la==null)try{const r=(await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&name='+encodeURIComponent(c.n))).json()).results?.[0];if(r){c.la=+r.latitude;c.lo=+r.longitude;if(S===s)save()}}catch{}
  for(const c of s.city)if(c.la!=null)try{const o=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.la}&longitude=${c.lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto`)).json();WX[c.n]=[+o.current.weather_code,Math.round(o.current.temperature_2m),Math.round(o.daily.temperature_2m_min[0]),Math.round(o.daily.temperature_2m_max[0])];if(S===s&&idle())draw()}catch{}}
 
-/* ───────── 7b. 真實地圖（Leaflet + OpenStreetMap）───────── */
-// 依每站的「Google 地圖搜尋字」（沒填用名稱）向 OpenStreetMap 的 Nominatim 找座標，存在站點的 la/lo。
-// Nominatim 規定一秒最多一次，所以排隊慢慢找；找過的字記在這台裝置（tabi-geo），找不到的不再重找。
-let MV=ls.get('tabi-mapv','real'),LM=null,GQ=false;const NOGEO=new Set();
-const mvSeg=()=>`<div class="seg2 mv" role="group" aria-label="地圖種類">${[['real','真實地圖'],['draw','手繪地圖']].map(([k,n])=>`<button data-a="mv" data-n="${k}" aria-pressed="${MV===k}">${n}</button>`).join('')}</div>`;
-const cc=()=>({uk:'gb'})[S.dest]||(/^(eu|uw|ue)$/.test(S.dest)?'':S.dest);
+/* ───────── 7b. Google 地圖（免金鑰內嵌）───────── */
+// 用 maps.google.com 的 output=embed 內嵌，不需要 API 金鑰。這是非官方用法，Google 改版時可能失效，手繪地圖保留可切換。
+// 搜尋字：站點的「Google 地圖搜尋字」，沒填就用名稱。整天路線用 saddr/daddr（多站用 +to: 串起來）。
+let MV=ls.get('tabi-mapv','real'),GSEL=-1,GD=-1;
+const mvSeg=()=>`<div class="seg2 mv" role="group" aria-label="地圖種類">${[['real','Google 地圖'],['draw','手繪地圖']].map(([k,n])=>`<button data-a="mv" data-n="${k}" aria-pressed="${MV===k}">${n}</button>`).join('')}</div>`;
 const gq=s=>(s.q||s.n).trim();
-function realMap(L){const miss=L.filter(r=>r.s.la==null);return`<div class="rmap" id="rm" role="region" aria-label="${esc(dayName(D))}真實地圖"></div><p class="mut" id="rms" style="margin:8px 20px 0">${miss.length?`${miss.length} 站還沒有位置，正在依搜尋字找`:''}</p>
- ${L.length?`<ol class="rl">${L.map((r,k)=>`<li><button data-a="rpin" data-k="${k}"><b class="rn">${k+1}</b><span class="num">${fm(r.A)}</span> ${esc(r.s.n)}${r.s.la==null?' <span class="mut">（還沒有位置）</span>':''}</button>${EDIT&&r.s.la==null?`<button class="chip" data-a="pinhere" data-k="${k}">放到地圖中間</button>`:''}</li>`).join('')}</ol>`:'<div class="sec"><div class="blank"><h3>這天還沒有站點</h3><button class="btn y" style="margin-top:12px" data-a="add">新增一站</button></div></div>'}
- ${EDIT?'<p class="mut" style="margin:8px 20px">位置不對？拖動號碼標記就能修正。改「Google 地圖搜尋字」也會重新找。</p>':''}<p class="mut" style="margin:8px 20px 16px;font-size:12px">地圖 © OpenStreetMap 貢獻者，位置搜尋 Nominatim</p>`}
-let LFP=null;const leaf=()=>window.L?Promise.resolve(window.L):LFP??=new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='vendor/leaflet/leaflet.css';document.head.append(c);const j=document.createElement('script');j.src='vendor/leaflet/leaflet.js';j.onload=()=>ok(window.L);j.onerror=()=>{LFP=null;no()};document.head.append(j)});
-let PINS=[];
-async function rmap(){const el=$('#rm');if(!el)return;let LF;
- try{LF=await leaf()}catch{el.innerHTML='<p class="mut" style="padding:20px">地圖載入失敗，請確認有網路，或切到手繪地圖。</p>';return}
- if($('#rm')!==el)return;if(LM){LM.remove();LM=null}
- LM=LF.map(el,{zoomControl:true,tap:true});LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(LM);
- pins(LF,true);geoRun()}
-function pins(LF,fit){if(!LM)return;PINS.forEach(m=>m.remove());PINS=[];const rows=day(D),pts=[];
- rows.forEach((r,k)=>{const s=r.s;if(s.la==null)return;
-  const m=LF.marker([s.la,s.lo],{icon:LF.divIcon({className:'rpin'+(s.lock?' lk':''),html:`<b>${k+1}</b>`,iconSize:[32,32],iconAnchor:[16,16],popupAnchor:[0,-14]}),draggable:EDIT,title:s.n,keyboard:true}).addTo(LM);
-  m.bindPopup(`<b>${esc(s.n)}</b><br><span class="num">${fm(r.A)}</span>${s.note?`<br>${esc(s.note)}`:''}<br><a target="_blank" rel="noopener" href="${gmap(s.q||s.n)}">在 Google 地圖打開</a>`);
-  if(EDIT)m.on('dragend',()=>{const p=m.getLatLng(),id=s.id;change('位置已更新',()=>{const t=S.days[D].s.find(x=>x.id===id);if(t){t.la=+p.lat.toFixed(6);t.lo=+p.lng.toFixed(6)}})});
-  m.k=k;PINS.push(m);pts.push([s.la,s.lo])});
- if(pts.length>1)PINS.push(LF.polyline(pts,{color:getComputedStyle(document.body).color||'#17365A',weight:3,opacity:.75,dashArray:'6 8'}).addTo(LM));
- if(fit){if(pts.length)LM.fitBounds(pts,{padding:[40,40],maxZoom:15});else{const c=S.city.find(c=>c.la!=null);LM.setView(c?[c.la,c.lo]:[25.03,121.56],c?11:4)}}
- const miss=rows.filter(r=>r.s.la==null).length,st=$('#rms');if(st)st.textContent=!miss?'':GQ?`${miss} 站還沒有位置，正在依搜尋字找`:`${miss} 站找不到位置，可以改搜尋字${EDIT?'，或按「放到地圖中間」再拖到正確位置':'，或進編輯模式手動放'}`}
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function geoRun(){if(GQ)return;GQ=true;const tid=S.id;
- try{for(;;){if(!S||S.id!==tid||V!=='map'||MV!=='real')break;
-  const s=S.days.flatMap(d=>d.s).sort((a,b)=>(S.days[D].s.includes(b))-(S.days[D].s.includes(a))).find(s=>s.la==null&&gq(s)&&!NOGEO.has(gq(s)));if(!s)break;
-  const q=gq(s),memo=ls.get('tabi-geo',{});let hit=memo[q];
-  if(hit===undefined){if(!navigator.onLine)break;
-   try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=zh-TW&q=${encodeURIComponent(q)}${cc()?'&countrycodes='+cc():''}`);if(!r.ok)throw 0;const j=await r.json();hit=j[0]?[+(+j[0].lat).toFixed(6),+(+j[0].lon).toFixed(6)]:0}catch{break}
-   const m2=ls.get('tabi-geo',{}),ks=Object.keys(m2);if(ks.length>500)delete m2[ks[0]];m2[q]=hit;ls.set('tabi-geo',m2);await sleep(1100)}
-  if(!S||S.id!==tid)break;
-  if(hit){S.days.flatMap(d=>d.s).filter(x=>x.la==null&&gq(x)===q).forEach(x=>{x.la=hit[0];x.lo=hit[1]});DB.dirty[S.id]=1;local();head()}else NOGEO.add(q);
-  if(V==='map'&&MV==='real'&&window.L)pins(window.L,true)}}
- finally{GQ=false;if(V==='map'&&MV==='real'&&window.L&&LM)pins(window.L,false)}}
+function gemb(L){const q=L.map(r=>gq(r.s)).filter(Boolean),e=encodeURIComponent,h='&hl=zh-TW&output=embed';
+ if(GSEL>=0&&L[GSEL])return`https://maps.google.com/maps?q=${e(gq(L[GSEL].s))}&z=16${h}`;
+ if(!q.length){const c=S.city[0]?.n||DEST[S.dest][0];return`https://maps.google.com/maps?q=${e(c)}&z=11${h}`}
+ if(q.length===1)return`https://maps.google.com/maps?q=${e(q[0])}&z=15${h}`;
+ return`https://maps.google.com/maps?saddr=${e(q[0])}&daddr=${q.slice(1).map(e).join('+to:')}${h}`}
+function realMap(L){if(GD!==D||GSEL>=L.length)GSEL=-1;GD=D;const u=route(D);
+ return`<div class="gmap"><iframe id="gm" title="${esc(dayName(D))} Google 地圖" src="${esc(gemb(L))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
+ ${L.length?`<ol class="rl"><li><button data-a="gsel" data-k="-1" aria-pressed="${GSEL<0}"><b class="rn">全</b>${L.length>1?'整天路線':'這一站'}</button>${u?ext(u,'開 App','chip'):''}</li>${L.map((r,k)=>`<li><button data-a="gsel" data-k="${k}" aria-pressed="${GSEL===k}"><b class="rn">${k+1}</b><span class="num">${fm(r.A)}</span> ${esc(r.s.n)}</button><a class="chip" target="_blank" rel="noopener" href="${gmap(gq(r.s))}" aria-label="在 Google 地圖 App 打開 ${esc(r.s.n)}">開 App</a></li>`).join('')}</ol>`:'<div class="sec"><div class="blank"><h3>這天還沒有站點</h3><button class="btn y" style="margin-top:12px" data-a="add">新增一站</button></div></div>'}
+ <p class="mut" style="margin:8px 20px 16px;font-size:12px">位置找錯時，到行程卡把「Google 地圖搜尋字」改得更精確（例如加上城市或用日文、英文）。</p>`}
 
 /* ───────── 8. 匯出、上傳 ───────── */
 const fileOf=t=>JSON.stringify({app:'travel-journal',v:1,trip:t},null,1);
@@ -450,7 +427,7 @@ const ACT={
  nav(b){stop();V=b.dataset.n;ss=null;draw();scrollTo(0,0)},toggle(){stop();EDIT=!EDIT;ss=null;draw()},shelf(){stop();S=null;EDIT=false;draw();scrollTo(0,0)},
  open(b){EDIT=false;open(DB.trips.find(t=>t.id===b.dataset.n))},deltrip(b){const id=b.dataset.n,n=DB.trips.find(t=>t.id===id).name,u=snap();DB.trips=DB.trips.filter(t=>t.id!==id);delete DB.dirty[id];remember(u);local();draw();toast(`已刪除「${n}」`,u)},
  trip(){tripDlg()},first(){EDIT=true;V='plan';draw();edit()},
- mv(b){MV=b.dataset.n;ls.set('tabi-mapv',MV);if(LM){LM.remove();LM=null}draw()},rpin(b){const m=PINS.find(m=>m.k===+b.dataset.k);if(m&&LM){LM.setView(m.getLatLng(),Math.max(LM.getZoom(),15));m.openPopup();$('#rm').scrollIntoView({block:'nearest',behavior:'smooth'})}},pinhere(b){if(!LM)return;const c=LM.getCenter(),id=day(D)[+b.dataset.k].s.id;change('已放到地圖中間，拖到正確位置吧',()=>{const t=S.days[D].s.find(x=>x.id===id);t.la=+c.lat.toFixed(6);t.lo=+c.lng.toFixed(6)})},
+ mv(b){MV=b.dataset.n;ls.set('tabi-mapv',MV);draw()},gsel(b){GSEL=+b.dataset.k;const f=$('#gm');if(f)f.src=gemb(day(D));document.querySelectorAll('[data-a=gsel]').forEach(x=>x.setAttribute('aria-pressed',x===b));f?.scrollIntoView({block:'nearest',behavior:'smooth'})},
  export(){dlg.innerHTML=`<h2>分享與備份</h2><h3 style="margin:12px 0 8px">雲端分享</h3>${cloudBox()}<h3 style="margin:18px 0 8px">存成檔案</h3><p class="mut" style="margin:0 0 10px">「${esc(S.name)}」的行程、清單、記帳和日記會存成一個 .json 檔，可以留一份備份。${S.docs.length?"存在手機的 PDF 不會一起帶走。":""}</p><div class="form">${shareable()?'<button class="btn" data-a="share">分享檔案</button>':""}<button class="btn" data-a="dl">下載旅程檔</button><button class="btn" data-a="copy">複製內容</button><button class="btn" data-a="close">關閉</button></div>`;dlg.showModal()},dl,share,clcopy(){navigator.clipboard?.writeText(clink(cme(S.id))).then(()=>toast('已複製連結'),()=>toast('無法複製，請長按連結自己複製'))},clpush:b=>cpush(b),clpull:b=>cpull(b),clforget(){cset(S.id,null);ACT.export();toast('這台裝置不再同步這趟，雲端的資料還在')},
  copy(){navigator.clipboard?.writeText(fileOf(S)).then(()=>{delete DB.dirty[S.id];local();head();dlg.close();toast('已複製，可貼到備忘錄或文字檔')},()=>toast('無法複製，請改用下載'))},
  paste(){dlg.innerHTML=`<h2>貼上旅程內容</h2><form class="form" id="fp"><textarea id="px" rows="6" required aria-label="旅程內容"></textarea><div class="row"><button class="btn p">讀取</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;dlg.showModal()},
