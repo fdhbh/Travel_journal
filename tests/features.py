@@ -85,4 +85,10 @@ with sync_playwright() as p:
     # 成員改名：記帳一起改
     g.click('[data-a=toggle]'); nav('home'); g.click('[data-a=trip]'); g.fill('#tm', '小明、阿華、阿美'); g.click('#ft .btn.p'); g.wait_for_timeout(100)
     eq(cur()['exp'][1]['by'], '小明', '成員改名後記帳跟著改')
+    # 文件：只有編輯模式能加，修改文件的視窗裡可以刪除
+    g.click('[data-a=toggle]'); nav('plan'); eq(g.locator('.cd2 [data-a=docadd]').count(), 0, '平常模式行程卡沒有加文件')
+    n0 = len(cur()['docs']); g.click('[data-a=toggle]'); g.locator('.cd2 [data-a=docadd]').first.click(); g.fill('#on', '測試車票'); g.fill('#ou', 'https://drive.google.com/file/d/xyz'); g.click('#fo .btn.p'); g.wait_for_timeout(200)
+    eq(len(cur()['docs']), n0 + 1, '編輯模式可以加文件'); g.click('[data-a=toggle]')
+    g.locator('.cd2 [data-a=doced]').last.click(); g.click('#fo [data-a=docdel]'); g.wait_for_timeout(200)
+    eq(len(cur()['docs']), n0, '修改文件視窗可以刪除文件'); eq(g.locator('#dlg[open]').count(), 0, '刪除後視窗關閉')
     eq(errs, [], '沒有程式錯誤')

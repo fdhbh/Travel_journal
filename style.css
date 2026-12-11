@@ -146,3 +146,4 @@ dialog.view{width:min(100vw,760px);max-width:100vw;height:100dvh;max-height:100d
 .toast{pointer-events:none}.toast button{pointer-events:auto}
 [data-theme=night] .toast{color:#16205A}[data-theme=night] .toast button{color:#1F4FD1;font-weight:700}
 [data-theme=night] .st.nw .cd2 .mut,[data-theme=night] .days button[aria-pressed=true] *{color:inherit}[data-theme=night] .st.nw .cd2 .dl button,[data-theme=night] .st.nw .cd2 .dc{background:#fff;color:#13204A;border-color:#13204A}
+.btn.del{color:var(--red);margin-left:auto}
