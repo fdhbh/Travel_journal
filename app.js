@@ -15,12 +15,13 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const str=(v,n=300)=>String(v??'').slice(0,n),int=(v,a=0,b=1e9)=>Math.max(a,Math.min(b,Math.round(+v||0))),arr=(v,n=200)=>Array.isArray(v)?v.slice(0,n):[];
 const newDay=()=>({title:'',bg:'plain',st:[],s:[],ho:null});
 // 所有外來的檔案都先經過這裡：補齊欄位、擋掉奇怪的值
+const llv=(v,m)=>v==null||v===''||!isFinite(+v)||Math.abs(+v)>m?null:+(+v).toFixed(6),geo=s=>{const la=llv(s.la,90),lo=llv(s.lo,180);return la==null||lo==null?{la:null,lo:null}:{la,lo}};
 function norm(o){if(!o||typeof o!=='object'||!Array.isArray(o.days))throw Error('bad');
  const chk=v=>arr(v).map(x=>({n:str(x.n),ok:!!x.ok})),mem=names(o.mem);if(!mem.length)mem.push('我');
  return{id:str(o.id,40).replace(/[^\w-]/g,'')||uid(),name:str(o.name,60)||'未命名旅程',start:/^\d{4}-\d\d-\d\d$/.test(o.start)&&!isNaN(Date.parse(o.start))?o.start:iso(new Date()),dest:Object.hasOwn(DEST,o.dest)?o.dest:'jp',
  city:arr(o.city,3).map(c=>({n:str(c.n,30),la:c.la==null?null:+c.la||0,lo:c.lo==null?null:+c.lo||0})),rate:+o.rate>0?+o.rate:null,auto:o.auto!==false,rateAt:str(o.rateAt,30),budget:int(o.budget),mem,
  days:(o.days.length?arr(o.days,60):[newDay()]).map(d=>({title:str(d.title,40),ho:hotel(d.ho),bg:Object.hasOwn(BG,d.bg)?d.bg:'plain',st:arr(d.st,60).filter(t=>STK[t.k]).map(t=>({k:t.k,x:int(t.x,0,360),y:int(t.y,0,320),z:Math.max(.4,Math.min(2,+t.z||.8))})),
-  s:arr(d.s,60).map(s=>({id:str(s.id,40)||uid(),n:str(s.n,40),t:int(s.t,0,1439),stay:int(s.stay,0,1440),go:int(s.go,0,1440),mode:str(s.mode,20),note:str(s.note),q:str(s.q,80),lock:!!s.lock,ok:!!s.ok,d:int(s.d,0,1440),x:int(s.x,14,346),y:int(s.y,20,290)})).sort((a,b)=>a.t-b.t)})),
+  s:arr(d.s,60).map(s=>({id:str(s.id,40)||uid(),n:str(s.n,40),t:int(s.t,0,1439),stay:int(s.stay,0,1440),go:int(s.go,0,1440),mode:str(s.mode,20),note:str(s.note),q:str(s.q,80),...geo(s),lock:!!s.lock,ok:!!s.ok,d:int(s.d,0,1440),x:int(s.x,14,346),y:int(s.y,20,290)})).sort((a,b)=>a.t-b.t)})),
  docs:arr(o.docs).map(d=>({id:str(d.id,40)||uid(),n:str(d.n,60)||'文件',k:Object.hasOwn(DOCK,d.k)?d.k:'etc',url:drive(d.url),sid:str(d.sid,40)})),
  todo:chk(o.todo),pack:arr(o.pack).map(x=>({n:str(x.n),g:PG.includes(x.g)?x.g:'其他',who:Array.isArray(x.who)?names(x.who).filter(w=>mem.includes(w)):x.ok?[mem[0]]:[]})),
  fav:arr(o.fav,500).map(f=>({id:str(f.id,40)||uid(),n:str(f.n,60)||'未命名',q:str(f.q,120),tag:FT.includes(f.tag)?f.tag:'景點',di:f.di==null||f.di===''||+f.di<0?-1:int(f.di,0,59),note:str(f.note,200)})),con:arr(o.con).map(c=>({n:str(c.n),t:str(c.t,40)})),phr:arr(o.phr).map(p=>({a:str(p.a),b:str(p.b)})),
@@ -160,7 +161,7 @@ plan(){const L=day(D),lv=live(),p=lv?.day===D&&L.length?at(L,lv.t):null,n=L.filt
  ${L.length&&!EDIT?'<p class="mut" style="padding:10px 18px 0">行程卡往左滑可以刪除，刪錯了按「復原」。</p>':''}
  <section class="sec"><h2>這晚住宿</h2>${stayBox(D,'這晚')}</section>`},
 fav(){return favHTML()},
-map(){const L=day(D);return dayChips()+`<div class="map"><svg id="m" class="${EDIT?'ed':''}" viewBox="0 0 360 320" role="group" aria-label="${esc(dayName(D))}手繪地圖">${mapIn(L)}</svg></div>`+(EDIT?`
+map(){const L=day(D);if(MV==='real')return dayChips()+mvSeg()+realMap(L);return dayChips()+mvSeg()+`<div class="map"><svg id="m" class="${EDIT?'ed':''}" viewBox="0 0 360 320" role="group" aria-label="${esc(dayName(D))}手繪地圖">${mapIn(L)}</svg></div>`+(EDIT?`
  <section class="sec" style="padding-top:14px"><p class="mut">拖動站點和圖案來擺位置。點站點可以改內容，點圖案可以調大小。</p>${S.days[D].st[ss]?`<div class="chips"><button data-a="size" data-n="1.2">放大</button><button data-a="size" data-n=".83">縮小</button><button data-a="delst">刪除圖案</button></div>`:''}
  <button class="btn y" style="width:100%;margin-top:12px" data-a="add">新增一站</button>
  <h3 style="margin-top:20px">地形</h3><div class="chips">${Object.entries(BG).map(([k,n])=>`<button data-a="bg" data-n="${k}" aria-pressed="${S.days[D].bg===k}">${n}</button>`).join('')}</div>
@@ -189,7 +190,7 @@ const NAV=[['home','首頁'],['plan','行程'],['map','地圖'],['fav','想去']
 function head(){const d=S&&DB.dirty[S.id];$('#hd').innerHTML=S?`<button class="bk" data-a="shelf" aria-label="回到我的旅程">${LOGO}</button><b>${esc(S.name)}</b><button class="hb" data-a="export">${d?'<i class="dirty" title="有尚未匯出的修改"></i>':''}匯出</button>${UND.length?'<button class="hb ub" data-a="undo" aria-label="還原上一步" title="還原上一步">↶</button>':''}<button class="hb ${EDIT?'on':''}" data-a="toggle" aria-pressed="${EDIT}">${EDIT?'完成':'編輯'}</button>`:`${LOGO}<b>旅行手帳</b>`}
 function draw(){if(!S)V='shelf';else if(V==='shelf')V='home';if(S)D=Math.min(D,S.days.length-1);
  const op=[...document.querySelectorAll('details')].map(d=>d.open);head();$('#v').innerHTML=PAGES[V]();if(V==='more'&&op.length===document.querySelectorAll('details').length)document.querySelectorAll('details').forEach((d,i)=>d.open=op[i]);
- $('#nav').hidden=!S;$('#nav').innerHTML=NAV.map(([k,n])=>`<button data-a="nav" data-n="${k}" ${k===V?'aria-current="page"':''}>${ic(k)}${n}</button>`).join('');if(V==='map')upd();if(V==='home')fx('j')}
+ $('#nav').hidden=!S;$('#nav').innerHTML=NAV.map(([k,n])=>`<button data-a="nav" data-n="${k}" ${k===V?'aria-current="page"':''}>${ic(k)}${n}</button>`).join('');if(V==='map')MV==='real'?rmap():upd();if(V==='home')fx('j')}
 
 /* ───────── 5b. 成員、住宿、收藏、分帳、行李建議、外觀 ───────── */
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
@@ -328,6 +329,45 @@ async function online(){const s=S;if(!s)return;
  for(const c of s.city)if(c.la==null)try{const r=(await(await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&name='+encodeURIComponent(c.n))).json()).results?.[0];if(r){c.la=+r.latitude;c.lo=+r.longitude;if(S===s)save()}}catch{}
  for(const c of s.city)if(c.la!=null)try{const o=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.la}&longitude=${c.lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto`)).json();WX[c.n]=[+o.current.weather_code,Math.round(o.current.temperature_2m),Math.round(o.daily.temperature_2m_min[0]),Math.round(o.daily.temperature_2m_max[0])];if(S===s&&idle())draw()}catch{}}
 
+/* ───────── 7b. 真實地圖（Leaflet + OpenStreetMap）───────── */
+// 依每站的「Google 地圖搜尋字」（沒填用名稱）向 OpenStreetMap 的 Nominatim 找座標，存在站點的 la/lo。
+// Nominatim 規定一秒最多一次，所以排隊慢慢找；找過的字記在這台裝置（tabi-geo），找不到的不再重找。
+let MV=ls.get('tabi-mapv','real'),LM=null,GQ=false;const NOGEO=new Set();
+const mvSeg=()=>`<div class="seg2 mv" role="group" aria-label="地圖種類">${[['real','真實地圖'],['draw','手繪地圖']].map(([k,n])=>`<button data-a="mv" data-n="${k}" aria-pressed="${MV===k}">${n}</button>`).join('')}</div>`;
+const cc=()=>({uk:'gb'})[S.dest]||(/^(eu|uw|ue)$/.test(S.dest)?'':S.dest);
+const gq=s=>(s.q||s.n).trim();
+function realMap(L){const miss=L.filter(r=>r.s.la==null);return`<div class="rmap" id="rm" role="region" aria-label="${esc(dayName(D))}真實地圖"></div><p class="mut" id="rms" style="margin:8px 20px 0">${miss.length?`${miss.length} 站還沒有位置，正在依搜尋字找`:''}</p>
+ ${L.length?`<ol class="rl">${L.map((r,k)=>`<li><button data-a="rpin" data-k="${k}"><b class="rn">${k+1}</b><span class="num">${fm(r.A)}</span> ${esc(r.s.n)}${r.s.la==null?' <span class="mut">（還沒有位置）</span>':''}</button>${EDIT&&r.s.la==null?`<button class="chip" data-a="pinhere" data-k="${k}">放到地圖中間</button>`:''}</li>`).join('')}</ol>`:'<div class="sec"><div class="blank"><h3>這天還沒有站點</h3><button class="btn y" style="margin-top:12px" data-a="add">新增一站</button></div></div>'}
+ ${EDIT?'<p class="mut" style="margin:8px 20px">位置不對？拖動號碼標記就能修正。改「Google 地圖搜尋字」也會重新找。</p>':''}<p class="mut" style="margin:8px 20px 16px;font-size:12px">地圖 © OpenStreetMap 貢獻者，位置搜尋 Nominatim</p>`}
+let LFP=null;const leaf=()=>window.L?Promise.resolve(window.L):LFP??=new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='vendor/leaflet/leaflet.css';document.head.append(c);const j=document.createElement('script');j.src='vendor/leaflet/leaflet.js';j.onload=()=>ok(window.L);j.onerror=()=>{LFP=null;no()};document.head.append(j)});
+let PINS=[];
+async function rmap(){const el=$('#rm');if(!el)return;let LF;
+ try{LF=await leaf()}catch{el.innerHTML='<p class="mut" style="padding:20px">地圖載入失敗，請確認有網路，或切到手繪地圖。</p>';return}
+ if($('#rm')!==el)return;if(LM){LM.remove();LM=null}
+ LM=LF.map(el,{zoomControl:true,tap:true});LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(LM);
+ pins(LF,true);geoRun()}
+function pins(LF,fit){if(!LM)return;PINS.forEach(m=>m.remove());PINS=[];const rows=day(D),pts=[];
+ rows.forEach((r,k)=>{const s=r.s;if(s.la==null)return;
+  const m=LF.marker([s.la,s.lo],{icon:LF.divIcon({className:'rpin'+(s.lock?' lk':''),html:`<b>${k+1}</b>`,iconSize:[32,32],iconAnchor:[16,16],popupAnchor:[0,-14]}),draggable:EDIT,title:s.n,keyboard:true}).addTo(LM);
+  m.bindPopup(`<b>${esc(s.n)}</b><br><span class="num">${fm(r.A)}</span>${s.note?`<br>${esc(s.note)}`:''}<br><a target="_blank" rel="noopener" href="${gmap(s.q||s.n)}">在 Google 地圖打開</a>`);
+  if(EDIT)m.on('dragend',()=>{const p=m.getLatLng(),id=s.id;change('位置已更新',()=>{const t=S.days[D].s.find(x=>x.id===id);if(t){t.la=+p.lat.toFixed(6);t.lo=+p.lng.toFixed(6)}})});
+  m.k=k;PINS.push(m);pts.push([s.la,s.lo])});
+ if(pts.length>1)PINS.push(LF.polyline(pts,{color:getComputedStyle(document.body).color||'#17365A',weight:3,opacity:.75,dashArray:'6 8'}).addTo(LM));
+ if(fit){if(pts.length)LM.fitBounds(pts,{padding:[40,40],maxZoom:15});else{const c=S.city.find(c=>c.la!=null);LM.setView(c?[c.la,c.lo]:[25.03,121.56],c?11:4)}}
+ const miss=rows.filter(r=>r.s.la==null).length,st=$('#rms');if(st)st.textContent=!miss?'':GQ?`${miss} 站還沒有位置，正在依搜尋字找`:`${miss} 站找不到位置，可以改搜尋字${EDIT?'，或按「放到地圖中間」再拖到正確位置':'，或進編輯模式手動放'}`}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function geoRun(){if(GQ)return;GQ=true;const tid=S.id;
+ try{for(;;){if(!S||S.id!==tid||V!=='map'||MV!=='real')break;
+  const s=S.days.flatMap(d=>d.s).sort((a,b)=>(S.days[D].s.includes(b))-(S.days[D].s.includes(a))).find(s=>s.la==null&&gq(s)&&!NOGEO.has(gq(s)));if(!s)break;
+  const q=gq(s),memo=ls.get('tabi-geo',{});let hit=memo[q];
+  if(hit===undefined){if(!navigator.onLine)break;
+   try{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=zh-TW&q=${encodeURIComponent(q)}${cc()?'&countrycodes='+cc():''}`);if(!r.ok)throw 0;const j=await r.json();hit=j[0]?[+(+j[0].lat).toFixed(6),+(+j[0].lon).toFixed(6)]:0}catch{break}
+   const m2=ls.get('tabi-geo',{}),ks=Object.keys(m2);if(ks.length>500)delete m2[ks[0]];m2[q]=hit;ls.set('tabi-geo',m2);await sleep(1100)}
+  if(!S||S.id!==tid)break;
+  if(hit){S.days.flatMap(d=>d.s).filter(x=>x.la==null&&gq(x)===q).forEach(x=>{x.la=hit[0];x.lo=hit[1]});DB.dirty[S.id]=1;local();head()}else NOGEO.add(q);
+  if(V==='map'&&MV==='real'&&window.L)pins(window.L,true)}}
+ finally{GQ=false;if(V==='map'&&MV==='real'&&window.L&&LM)pins(window.L,false)}}
+
 /* ───────── 8. 匯出、上傳 ───────── */
 const fileOf=t=>JSON.stringify({app:'travel-journal',v:1,trip:t},null,1);
 const safe=s=>(s.replace(/[^\p{L}\p{N} _-]/gu,'').trim()||'旅程')+'.json';
@@ -410,6 +450,7 @@ const ACT={
  nav(b){stop();V=b.dataset.n;ss=null;draw();scrollTo(0,0)},toggle(){stop();EDIT=!EDIT;ss=null;draw()},shelf(){stop();S=null;EDIT=false;draw();scrollTo(0,0)},
  open(b){EDIT=false;open(DB.trips.find(t=>t.id===b.dataset.n))},deltrip(b){const id=b.dataset.n,n=DB.trips.find(t=>t.id===id).name,u=snap();DB.trips=DB.trips.filter(t=>t.id!==id);delete DB.dirty[id];remember(u);local();draw();toast(`已刪除「${n}」`,u)},
  trip(){tripDlg()},first(){EDIT=true;V='plan';draw();edit()},
+ mv(b){MV=b.dataset.n;ls.set('tabi-mapv',MV);if(LM){LM.remove();LM=null}draw()},rpin(b){const m=PINS.find(m=>m.k===+b.dataset.k);if(m&&LM){LM.setView(m.getLatLng(),Math.max(LM.getZoom(),15));m.openPopup();$('#rm').scrollIntoView({block:'nearest',behavior:'smooth'})}},pinhere(b){if(!LM)return;const c=LM.getCenter(),id=day(D)[+b.dataset.k].s.id;change('已放到地圖中間，拖到正確位置吧',()=>{const t=S.days[D].s.find(x=>x.id===id);t.la=+c.lat.toFixed(6);t.lo=+c.lng.toFixed(6)})},
  export(){dlg.innerHTML=`<h2>分享與備份</h2><h3 style="margin:12px 0 8px">雲端分享</h3>${cloudBox()}<h3 style="margin:18px 0 8px">存成檔案</h3><p class="mut" style="margin:0 0 10px">「${esc(S.name)}」的行程、清單、記帳和日記會存成一個 .json 檔，可以留一份備份。${S.docs.length?"存在手機的 PDF 不會一起帶走。":""}</p><div class="form">${shareable()?'<button class="btn" data-a="share">分享檔案</button>':""}<button class="btn" data-a="dl">下載旅程檔</button><button class="btn" data-a="copy">複製內容</button><button class="btn" data-a="close">關閉</button></div>`;dlg.showModal()},dl,share,clcopy(){navigator.clipboard?.writeText(clink(cme(S.id))).then(()=>toast('已複製連結'),()=>toast('無法複製，請長按連結自己複製'))},clpush:b=>cpush(b),clpull:b=>cpull(b),clforget(){cset(S.id,null);ACT.export();toast('這台裝置不再同步這趟，雲端的資料還在')},
  copy(){navigator.clipboard?.writeText(fileOf(S)).then(()=>{delete DB.dirty[S.id];local();head();dlg.close();toast('已複製，可貼到備忘錄或文字檔')},()=>toast('無法複製，請改用下載'))},
  paste(){dlg.innerHTML=`<h2>貼上旅程內容</h2><form class="form" id="fp"><textarea id="px" rows="6" required aria-label="旅程內容"></textarea><div class="row"><button class="btn p">讀取</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;dlg.showModal()},
@@ -460,12 +501,12 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  if(f.id==='fd'){const o={id:uid(),x:v('#dx'),d:v('#dd'),m:v('#dm')},p=$('#dp').files[0];if(p)try{o.img=await shrink(p)}catch{return toast('這張照片無法讀取，換一張試試')}change('日記已儲存',()=>S.dia.unshift(o))}
  if(f.id==='ft'){const nm=names(v('#tm').split(/[,，、]+/));if(nm.join()!==S.mem.join()&&nm.length)remem(S.mem,nm);const old=S.city,o={name:v('#tn'),start:v('#ts'),dest:v('#tw'),budget:int(val('#tb')),city:[0,1,2].map(i=>v('#tc'+i)).filter(Boolean).map(n=>old.find(c=>c.n===n)||{n,la:null,lo:null})};dlg.close();change('旅程設定已儲存',()=>{if(o.dest!==S.dest){S.rate=null;S.rateAt='';S.auto=true;amt=''}Object.assign(S,o)});online()}
  if(f.id==='fs'){const k=f.dataset.k,to=+v('#sd'),o={n:v('#sn'),t:hm(v('#st')),stay:int(v('#sy'),0,1440),go:int(v('#sg'),0,1440),mode:v('#sm'),note:v('#so'),q:v('#sq'),lock:$('#sl2').checked};dlg.close();
-  change('已儲存',()=>{let s;if(k!=='')s=LS().splice(+k,1)[0];const back=D;D=to;if(!s){const[x,y]=spot();s={id:uid(),d:0,x,y}}else if(to!==back)[s.x,s.y]=spot();Object.assign(s,o);if(s.lock)s.d=0;LS().push(s);LS().sort((a,b)=>a.t-b.t);const fv=S.fav.find(x=>x.id===f.dataset.f);if(fv)fv.di=to})}});
+  change('已儲存',()=>{let s;if(k!=='')s=LS().splice(+k,1)[0];const back=D;D=to;if(!s){const[x,y]=spot();s={id:uid(),d:0,x,y}}else if(to!==back)[s.x,s.y]=spot();if(s.la!=null&&(s.q||s.n)!==(o.q||o.n))s.la=s.lo=null;Object.assign(s,o);if(s.lock)s.d=0;LS().push(s);LS().sort((a,b)=>a.t-b.t);const fv=S.fav.find(x=>x.id===f.dataset.f);if(fv)fv.di=to})}});
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o)DB={trips:arr(o.trips).flatMap(t=>{try{return[norm(t)]}catch{return[]}}),dirty:o.dirty||{}};loaded=true}catch{}
 setTheme(theme());draw();
 {const m=location.hash.match(/^#c=([a-z0-9]{10})$/);if(m){const t=DB.trips.find(t=>cme(t.id)?.id===m[1]);if(t){history.replaceState(null,'',location.pathname);open(t)}else cjoin(m[1])}}
 loadFiles();navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&!window.claude&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
-setInterval(()=>{if(!S)return;if(V==='home')$('#cd').innerHTML=countdown();const l=live();if(isLive&&l&&V==='map'&&!EDIT){T=l.t;if(l.day!==D){D=l.day;draw()}else upd()}},20000);
+setInterval(()=>{if(!S)return;if(V==='home')$('#cd').innerHTML=countdown();const l=live();if(isLive&&l&&V==='map'&&MV!=='real'&&!EDIT){T=l.t;if(l.day!==D){D=l.day;draw()}else upd()}},20000);
 
 }

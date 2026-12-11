@@ -17,7 +17,7 @@ def eq(a, b, m): assert a == b, f'{m}: {a!r} != {b!r}'; print('ok', m)
 def ok(c, m): assert c, m; print('ok', m)
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={'width': 340, 'height': 760}, timezone_id='Asia/Tokyo')
+    ctx = b.new_context(viewport={'width': 340, 'height': 760}, timezone_id='Asia/Tokyo'); ctx.add_init_script("localStorage.getItem('tabi-mapv')||localStorage.setItem('tabi-mapv','\"draw\"')")
     ctx.add_init_script('delete Navigator.prototype.share'); ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
     g = ctx.new_page(); g.set_default_timeout(8000); errs = []; g.on('pageerror', lambda e: errs.append(str(e)))
     g.clock.install(time='2027-03-01T03:00:00Z')  # 東京 12:00，旅程第 1 天

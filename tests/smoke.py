@@ -15,7 +15,8 @@ TRIP = dict(app='travel-journal', v=1, trip=dict(id='t1', name='測試', start='
 (TMP/'trip.json').write_text(json.dumps(TRIP))
 def eq(a, b, m): assert a == b, f'{m}: {a!r} != {b!r}'; print('ok', m)
 with sync_playwright() as p:
-    b = p.chromium.launch(); ctx = b.new_context(viewport={'width':390,'height':844}); g = ctx.new_page(); g.set_default_timeout(8000)
+    b = p.chromium.launch(); ctx = b.new_context(viewport={'width':390,'height':844}); ctx.add_init_script("localStorage.getItem('tabi-mapv')||localStorage.setItem('tabi-mapv','\"draw\"')")  # 手繪地圖的測試
+    g = ctx.new_page(); g.set_default_timeout(8000)
     errs = []; g.on('pageerror', lambda e: errs.append(str(e)))
     nav = lambda n: (g.click(f'#nav [data-n={n}]'), g.wait_for_timeout(150))
     times = lambda: g.eval_on_selector_all('.tm b', 'e=>e.map(x=>x.textContent)')
@@ -48,7 +49,7 @@ with sync_playwright() as p:
     g.click('[data-a=toggle]')
     for n in 'home plan map log more'.split(): nav(n); eq(g.evaluate('document.documentElement.scrollWidth'), 340, f'{n} 不會橫向捲動')
     # 別台裝置：沒有檔案但有連結
-    c2 = b.new_context(viewport={'width':390,'height':844}); q = c2.new_page(); q.goto(U, wait_until='domcontentloaded'); q.set_input_files('#up', d.value.path()); q.wait_for_timeout(300); q.click('#nav [data-n=more]'); eq(q.locator('a.dn').count(), 2, '換裝置改用連結')
+    c2 = b.new_context(viewport={'width':390,'height':844}); c2.add_init_script("localStorage.getItem('tabi-mapv')||localStorage.setItem('tabi-mapv','\"draw\"')"); q = c2.new_page(); q.goto(U, wait_until='domcontentloaded'); q.set_input_files('#up', d.value.path()); q.wait_for_timeout(300); q.click('#nav [data-n=more]'); eq(q.locator('a.dn').count(), 2, '換裝置改用連結')
     # 旅途中：日本時間
-    c3 = b.new_context(viewport={'width':390,'height':844}, timezone_id='America/New_York'); q = c3.new_page(); q.clock.install(time='2027-03-01T03:10:00Z'); q.goto(U, wait_until='domcontentloaded'); q.set_input_files('#up', TMP/'trip.json'); q.wait_for_timeout(300); q.click('#nav [data-n=map]'); eq(q.inner_text('#tx'), '12:10', '用日本時間')
+    c3 = b.new_context(viewport={'width':390,'height':844}, timezone_id='America/New_York'); c3.add_init_script("localStorage.getItem('tabi-mapv')||localStorage.setItem('tabi-mapv','\"draw\"')"); q = c3.new_page(); q.clock.install(time='2027-03-01T03:10:00Z'); q.goto(U, wait_until='domcontentloaded'); q.set_input_files('#up', TMP/'trip.json'); q.wait_for_timeout(300); q.click('#nav [data-n=map]'); eq(q.inner_text('#tx'), '12:10', '用日本時間')
     eq(errs, [], '沒有程式錯誤'); print('截圖在', TMP)

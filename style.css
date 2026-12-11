@@ -147,3 +147,17 @@ dialog.view{width:min(100vw,760px);max-width:100vw;height:100dvh;max-height:100d
 [data-theme=night] .toast{color:#16205A}[data-theme=night] .toast button{color:#1F4FD1;font-weight:700}
 [data-theme=night] .st.nw .cd2 .mut,[data-theme=night] .days button[aria-pressed=true] *{color:inherit}[data-theme=night] .st.nw .cd2 .dl button,[data-theme=night] .st.nw .cd2 .dc{background:#fff;color:#13204A;border-color:#13204A}
 .btn.del{color:var(--red);margin-left:auto}
+/* 真實地圖 */
+.mv{margin:10px 20px 0}
+.rmap{height:min(62vh,460px);margin:10px 20px 0;border:2px solid var(--ink);border-radius:var(--r,18px);overflow:hidden;background:var(--bg2,#eef);z-index:0}
+.rpin{display:grid;place-items:center;border-radius:50%;background:var(--sun);border:2.5px solid #17365A;color:#17365A;font:700 15px/1 system-ui,sans-serif;box-shadow:0 2px 6px #0004}
+.rpin.lk{background:#FF8A7A}
+.leaflet-popup-content{font-size:14px;line-height:1.5}.leaflet-popup-content a{font-weight:700}
+.rl{list-style:none;margin:10px 20px 0;padding:0;display:grid;gap:6px}
+.rl li{display:flex;align-items:center;gap:8px}.rl li>button:first-child{flex:1;text-align:left;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 10px;border-radius:12px;background:var(--card,#fff);border:1.5px solid var(--line,#0002);color:inherit}
+.rn{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:50%;background:var(--sun);color:#17365A;font-size:13px}
+.rl .chip{min-height:44px;padding:0 12px;border-radius:99px;border:1.5px solid currentColor;flex:none}
+[data-theme=night] .rmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+[data-theme=pixel] .rmap,[data-theme=pixel] .rl li>button:first-child{border-radius:0}
+.mv{display:flex}.mv button{flex:1;min-height:40px}
+.leaflet-marker-icon.rpin{display:grid!important;place-items:center}.rpin b{line-height:1}
