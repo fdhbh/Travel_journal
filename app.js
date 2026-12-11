@@ -359,7 +359,7 @@ async function dl(){const name=safe(S.name),text=fileOf(S),done=()=>{delete DB.d
 /* ───────── 8b. 雲端分享（Cloudflare）───────── */
 // 旅程放在 Cloudflare D1，用「連結 + 密碼」分享。看的密碼只能讀，改的密碼可以上傳。
 // 連結、密碼和雲端版本只存在這台裝置（tabi-cloud），不會進匯出的旅程檔。PDF 和圖片不上雲端。
-const API=/\.workers\.dev$|^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'':(window.TABI_API||null),CK='tabi-cloud';
+const API=/\.workers\.dev$|^(localhost|127\.0\.0\.1)$/.test(location.hostname)?'':(window.TABI_API||(location.hostname==='fdhbh.github.io'?'https://tabi.tom60815.workers.dev':null)),CK='tabi-cloud';
 const cl=()=>ls.get(CK,{}),cme=id=>cl()[id],cset=(id,o)=>{const m=cl();o?m[id]=o:delete m[id];ls.set(CK,m)};
 const clink=c=>location.origin+location.pathname+'#c='+c.id;
 async function capi(path,o={}){if(API==null)throw new Error('雲端還沒設定好');let r;
