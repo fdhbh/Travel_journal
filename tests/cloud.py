@@ -23,6 +23,10 @@ with sync_playwright() as p:
     v.fill('#cj', 'look1'); v.click('#fcj .btn.p'); v.wait_for_timeout(800)
     ok('雲端測試' in v.inner_text('#hd'), '看的密碼可以打開'); v.click('#hd [data-a=export]')
     ok(v.locator('[data-a=clpush]').count() == 0 and '只能看' in v.inner_text('#dlg'), '看的密碼不能上傳'); v.click('[data-a=close]')
+    v.click('#hd [data-a=toggle]'); ok(v.locator('#fcu').count() == 1, '只能看時按編輯會要改的密碼')
+    v.fill('#cu', 'look1'); v.click('#fcu .btn.p'); v.wait_for_timeout(600); ok('看的密碼' in v.inner_text('#cerr'), '輸入看的密碼會擋')
+    v.fill('#cu', 'edit1'); v.click('#fcu .btn.p'); v.wait_for_timeout(800); ok('解鎖' in toast(v), '輸入改的密碼就能改')
+    v.click('#hd [data-a=toggle]'); ok(v.locator('#fcu').count() == 0, '解鎖後可以進編輯'); v.click('#hd [data-a=toggle]')
     # 用改的密碼打開，修改後上傳
     e = page(); e.goto(link); e.wait_for_timeout(300); e.fill('#cj', 'edit1'); e.click('#fcj .btn.p'); e.wait_for_timeout(800)
     e.click('#hd [data-a=export]'); ok(e.locator('[data-a=clpush]').count() == 1, '改的密碼可以上傳'); e.click('[data-a=close]')

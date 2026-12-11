@@ -54,7 +54,7 @@ let last=null,tt;
 function toast(m,undo){const e=$('#toast');e.replaceChildren(Object.assign(document.createElement('span'),{textContent:m}));if(undo){last=undo;const b=document.createElement('button');b.textContent='復原';b.dataset.a='undo';e.append(b)}e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,undo?8000:5000)}
 const snap=()=>JSON.stringify({trips:DB.trips,cur:S?.id,D});
 const UND=[],remember=u=>{UND.push(u);if(UND.length>30)UND.shift()};
-const change=(msg,fn)=>{const u=snap();fn();remember(u);save();draw();if(msg)toast(msg,u)};
+const change=(msg,fn)=>{if(ro())return askEdit();const u=snap();fn();remember(u);save();draw();if(msg)toast(msg,u)};
 /* ───────── 3. 延誤順延計算 ─────────
    固定站前：延誤分鐘一路帶給後面的可調整站。
    固定站：永遠維持原訂時間；趕不上就回報衝突。
@@ -360,10 +360,13 @@ function ctake(t,c,ver,msg){const u=snap();t=norm(t);const i=DB.trips.findIndex(
 async function cpull(b){const c=cme(S.id);busy(b,true);
  try{const j=await capi('/'+c.id,{pw:c.pw});ctake(j.trip,{...c,ed:j.edit},j.ver,j.ver===c.ver?'已經是最新版':'已取回雲端最新版')}catch(e){toast(e.message)}finally{busy(b,false)}}
 function cjoin(id){dlg.innerHTML=`<h2>打開分享的旅程</h2><form class="form" id="fcj" data-n="${esc(id)}"><label>密碼<input id="cj" type="password" required maxlength="64" autocomplete="off"></label><p class="err" id="cerr" hidden></p><div class="row"><button class="btn p">打開</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;dlg.showModal()}
+const ro=()=>!!S&&cme(S.id)?.ed===false;
+function askEdit(){dlg.innerHTML=`<h2>需要改的密碼</h2><p class="mut" style="margin:6px 0 12px">這趟是用「看的密碼」打開的，只能看。輸入「改的密碼」就能修改。</p><form class="form" id="fcu"><label>改的密碼<input id="cu" type="password" required maxlength="64" autocomplete="off"></label><p class="err" id="cerr" hidden></p><div class="row"><button class="btn p">確定</button><button type="button" class="btn" data-a="close">取消</button></div></form>`;if(!dlg.open)dlg.showModal();$('#cu').focus()}
 const cerr=m=>{const e=$('#cerr');if(e){e.textContent=m;e.hidden=false}else toast(m)};
 async function csubmit(f){const b=f.querySelector('button:not([type=button])');busy(b,true);
  try{if(f.id==='fcl'){const view=$('#cv').value,edit=$('#ce').value;if(view===edit)return cerr('看的密碼和改的密碼要不一樣');
    const j=await capi('',{m:'POST',b:{trip:S,view,edit}});cset(S.id,{id:j.id,pw:edit,ed:true,ver:j.ver});delete DB.dirty[S.id];local();head();ACT.export();toast('已上傳，複製連結給旅伴吧')}
+  else if(f.id==='fcu'){const c=cme(S.id),pw=$('#cu').value,j=await capi('/'+c.id,{pw});if(!j.edit)return cerr('這是看的密碼，請輸入改的密碼');ctake(j.trip,{...c,pw,ed:true},j.ver,'已解鎖，現在可以修改了')}
   else{const id=f.dataset.n,pw=$('#cj').value,j=await capi('/'+id,{pw});history.replaceState(null,'',location.pathname);ctake(j.trip,{id,pw,ed:j.edit},j.ver,j.edit?'已打開，你可以修改':'已打開，你只能看')}}
  catch(e){cerr(e.message)}finally{busy(b,false)}}
 // 打開有同步的旅程時，若雲端有新版且這台沒有未上傳的修改，就自動換成新版
@@ -429,7 +432,7 @@ const ACT={
  ftg(b){ftg=b.dataset.n;draw()},fdy(b){fdy=b.dataset.n;draw()},favdel(b){const f=S.fav.find(x=>x.id===b.dataset.n);change(`已刪除「${f.n}」`,()=>S.fav=S.fav.filter(x=>x!==f))},
  favplan(b){const f=S.fav.find(x=>x.id===b.dataset.n);if(f.di>=0)D=Math.min(f.di,S.days.length-1);edit(null,{n:f.n.slice(0,40),q:f.q.slice(0,80),note:f.note,fav:f.id})},
  undo(){const u=UND.pop();if(!u)return;const o=JSON.parse(u);DB.trips=o.trips.flatMap(t=>{try{return[norm(t)]}catch{return[]}});S=DB.trips.find(t=>t.id===o.cur)||null;D=o.D;ss=null;if(S)DB.dirty[S.id]=1;local();draw();toast(UND.length?`已還原上一步，還可以再還原 ${UND.length} 步`:'已還原上一步')}};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)ACT[b.dataset.a](b);else if(e.target===dlg)dlg.close()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&ro()&&['toggle','edit','add','docadd','doced','docdel','ho','trip','lock'].includes(b.dataset.a))return askEdit();if(b)ACT[b.dataset.a](b);else if(e.target===dlg)dlg.close()});
 document.addEventListener('keydown',e=>{const gp=e.target.closest?.('.grip');if(gp&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const vis=[...document.querySelectorAll('.hc')].map(x=>x.dataset.c);moveCard(gp.dataset.g,vis.indexOf(gp.dataset.g)+(e.key==='ArrowUp'?-1:1));return}
  if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.sp1')){e.preventDefault();EDIT?edit(+e.target.dataset.k):ACT.sel(e.target)}
  const g=EDIT&&e.target.matches?.('.sp1')&&{ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,-6],ArrowDown:[0,6]}[e.key];if(g){e.preventDefault();const k=e.target.dataset.k,s=LS()[k];s.x=int(s.x+g[0],14,346);s.y=int(s.y+g[1],20,290);save();draw();document.querySelector(`.sp1[data-k="${k}"]`).focus()}});
@@ -441,7 +444,7 @@ document.addEventListener('change',async e=>{const t=e.target;if(t.id==='up'&&t.
  if(t.dataset.ck){const u=t.dataset;S[u.ck][u.i].ok=t.checked;save();if(V==='home'){draw();document.querySelector(`[data-ck="${u.ck}"][data-i="${u.i}"]`)?.focus({preventScroll:true})}}if(t.id==='tax'){tax=t.checked;fx('j')}if(t.id==='auto'){S.auto=t.checked;save();online()}});
 const shrink=f=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{const k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL('image/jpeg',.7))};i.onerror=no;i.src=URL.createObjectURL(f)});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=q=>$(q).value.trim();
- if(f.id==='fcl'||f.id==='fcj')return csubmit(f);
+ if(f.id==='fcl'||f.id==='fcj'||f.id==='fcu')return csubmit(f);if(ro()&&!['fp','fn'].includes(f.id))return askEdit();
  if(f.id==='fn'){const st=v('#ns'),n=Math.floor(+v('#ne')),kit=$('#nk').checked;if(!(n>=1))return toast('天數至少 1 天');if(n>60)return toast('一趟最多 60 天');
   const nm=v('#nm').split(/[,，、]+/).map(x=>x.trim()).filter(Boolean),cnt=Math.max(int(v('#np'),1,12),Math.min(nm.length,12)),mem=Array.from({length:cnt},(_,i)=>nm[i]||(i?`成員${i+1}`:'我'));
   const t=norm({name:v('#nn'),start:st,dest:v('#nw'),mem,city:v('#nc').split(/[,，、]+/).map(x=>x.trim()).filter(Boolean).slice(0,3).map(n=>({n,la:null,lo:null})),days:Array.from({length:n},newDay),phr:v('#nw')==='jp'?JP.map(([a,b])=>({a,b})):[]});
